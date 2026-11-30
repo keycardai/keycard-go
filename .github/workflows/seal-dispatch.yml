@@ -13,8 +13,8 @@ permissions: {}
 jobs:
   seal-dispatch:
     runs-on: ubuntu-latest
-    # Skip codegen merges (autogen.yml auto-merges `autogen` → `main` as this app), so an SDK
-    # build doesn't trigger another build.
+    # Skip SDK codegen pushes: stlc pushes generated code straight to `main` as this app,
+    # so an SDK build doesn't trigger another build.
     if: github.actor != 'keycard-sdk-release[bot]'
     concurrency:
       group: ${{ github.workflow }}
