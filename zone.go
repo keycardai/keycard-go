@@ -540,7 +540,7 @@ type ZoneNewParamsProtocolsOauth2 struct {
 	DcrEnabled param.Opt[bool] `json:"dcr_enabled,omitzero"`
 	// Whether PKCE is required for authorization code flows
 	PkceRequired param.Opt[bool] `json:"pkce_required,omitzero"`
-	// Maximum age of a regular session. Range: 1 hour to 1 year. Default: 90 days.
+	// Maximum age of a regular session. Range: 1 hour to 1 year. Default: 24 hours.
 	SessionMaxLifetimeSeconds param.Opt[int64] `json:"session_max_lifetime_seconds,omitzero"`
 	// Client ID Metadata Document auto-provisioning configuration
 	Cimd ZoneNewParamsProtocolsOauth2Cimd `json:"cimd,omitzero"`
@@ -690,7 +690,7 @@ type ZoneUpdateParamsProtocolsOauth2 struct {
 	DcrEnabled param.Opt[bool] `json:"dcr_enabled,omitzero"`
 	// Whether PKCE is required for authorization code flows
 	PkceRequired param.Opt[bool] `json:"pkce_required,omitzero"`
-	// Maximum age of a regular session. Range: 1 hour to 1 year. Default: 90 days.
+	// Maximum age of a regular session. Range: 1 hour to 1 year. Default: 24 hours.
 	SessionMaxLifetimeSeconds param.Opt[int64] `json:"session_max_lifetime_seconds,omitzero"`
 	// Client ID Metadata Document auto-provisioning configuration
 	Cimd ZoneUpdateParamsProtocolsOauth2Cimd `json:"cimd,omitzero"`
