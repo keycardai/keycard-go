@@ -37,8 +37,15 @@ func TestZoneResourceNewWithOptionalParams(t *testing.T) {
 			ApplicationID:             keycard.String("application_id"),
 			ApplicationType:           keycard.ZoneResourceNewParamsApplicationTypeNative,
 			CredentialLifetimeSeconds: keycard.Int(60),
-			CredentialProviderID:      keycard.String("credential_provider_id"),
-			Description:               keycard.String("description"),
+			CredentialPlacement: keycard.ZoneResourceNewParamsCredentialPlacementUnion{
+				OfKeycardAPIKey: &keycard.ZoneResourceNewParamsCredentialPlacementKeycardAPIKey{
+					In:              "header",
+					Name:            "name",
+					SchemeParameter: keycard.String("scheme_parameter"),
+				},
+			},
+			CredentialProviderID: keycard.String("credential_provider_id"),
+			Description:          keycard.String("description"),
 			Metadata: keycard.MetadataParam{
 				DocsURL: keycard.String("https://example.com"),
 				IconURL: keycard.String("https://example.com"),
@@ -113,9 +120,16 @@ func TestZoneResourceUpdateWithOptionalParams(t *testing.T) {
 			ApplicationID:             keycard.String("application_id"),
 			ApplicationType:           keycard.ZoneResourceUpdateParamsApplicationTypeNative,
 			CredentialLifetimeSeconds: keycard.Int(60),
-			CredentialProviderID:      keycard.String("credential_provider_id"),
-			Description:               keycard.String("description"),
-			Identifier:                keycard.String("x"),
+			CredentialPlacement: keycard.ZoneResourceUpdateParamsCredentialPlacementUnion{
+				OfKeycardAPIKey: &keycard.ZoneResourceUpdateParamsCredentialPlacementKeycardAPIKey{
+					In:              "header",
+					Name:            "name",
+					SchemeParameter: keycard.String("scheme_parameter"),
+				},
+			},
+			CredentialProviderID: keycard.String("credential_provider_id"),
+			Description:          keycard.String("description"),
+			Identifier:           keycard.String("x"),
 			Metadata: keycard.MetadataUpdateParam{
 				DocsURL: keycard.String("https://example.com"),
 				IconURL: keycard.String("https://example.com"),
