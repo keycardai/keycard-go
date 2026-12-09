@@ -140,6 +140,11 @@ type Resource struct {
 	CredentialPlacement ResourceCredentialPlacementUnion `json:"credential_placement" api:"required"`
 	// User specified identifier, unique within the zone
 	Identifier string `json:"identifier" api:"required"`
+	// JWT header type for credentials minted by the zone issuer. Null uses the default
+	// (at+jwt).
+	//
+	// Any of "at+jwt", "JWT".
+	JwtTyp ResourceJwtTyp `json:"jwt_typ" api:"required"`
 	// Human-readable name
 	Name string `json:"name" api:"required"`
 	// Organization that owns this resource
@@ -192,6 +197,7 @@ type Resource struct {
 		CreatedAt                 respjson.Field
 		CredentialPlacement       respjson.Field
 		Identifier                respjson.Field
+		JwtTyp                    respjson.Field
 		Name                      respjson.Field
 		OrganizationID            respjson.Field
 		OwnerType                 respjson.Field
@@ -441,6 +447,15 @@ func (r ResourceCredentialPlacementKeycardPasswordUsername) RawJSON() string { r
 func (r *ResourceCredentialPlacementKeycardPasswordUsername) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
+
+// JWT header type for credentials minted by the zone issuer. Null uses the default
+// (at+jwt).
+type ResourceJwtTyp string
+
+const (
+	ResourceJwtTypAtJwt ResourceJwtTyp = "at+jwt"
+	ResourceJwtTypJwt   ResourceJwtTyp = "JWT"
+)
 
 // Who owns this resource. Platform-owned resources cannot be modified via API.
 type ResourceOwnerType string

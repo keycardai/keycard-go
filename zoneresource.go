@@ -185,6 +185,11 @@ type ZoneResourceNewParams struct {
 	// URLs that share the identifier as a prefix. Defaults to false: resources only
 	// match by exact identifier unless explicitly enabled.
 	Prefix param.Opt[bool] `json:"prefix,omitzero"`
+	// JWT header type for credentials minted by the zone issuer. Null uses the default
+	// (at+jwt).
+	//
+	// Any of "at+jwt", "JWT".
+	JwtTyp ZoneResourceNewParamsJwtTyp `json:"jwt_typ,omitzero"`
 	// The expected type of client for this credential. Native clients must use
 	// localhost URLs for redirect_uris or URIs with custom schemes. Web clients must
 	// use https URLs and must not use localhost as the hostname.
@@ -393,6 +398,15 @@ func init() {
 	)
 }
 
+// JWT header type for credentials minted by the zone issuer. Null uses the default
+// (at+jwt).
+type ZoneResourceNewParamsJwtTyp string
+
+const (
+	ZoneResourceNewParamsJwtTypAtJwt ZoneResourceNewParamsJwtTyp = "at+jwt"
+	ZoneResourceNewParamsJwtTypJwt   ZoneResourceNewParamsJwtTyp = "JWT"
+)
+
 type ZoneResourceGetParams struct {
 	ZoneID string                           `path:"zoneId" api:"required" json:"-"`
 	Expand ZoneResourceGetParamsExpandUnion `query:"expand[],omitzero" json:"-"`
@@ -452,6 +466,11 @@ type ZoneResourceUpdateParams struct {
 	// credential provider has type `keycard-vault`. Without it, the credential
 	// provider or the vault secret's type decides the token type.
 	CredentialPlacement ZoneResourceUpdateParamsCredentialPlacementUnion `json:"credential_placement,omitzero"`
+	// JWT header type for credentials minted by the zone issuer. Null uses the default
+	// (at+jwt).
+	//
+	// Any of "at+jwt", "JWT".
+	JwtTyp ZoneResourceUpdateParamsJwtTyp `json:"jwt_typ,omitzero"`
 	// Entity metadata (set to null or {} to remove metadata)
 	Metadata MetadataUpdateParam `json:"metadata,omitzero"`
 	// Scopes supported by the resource (set to null to unset)
@@ -653,6 +672,15 @@ func init() {
 		"in", "header", "query",
 	)
 }
+
+// JWT header type for credentials minted by the zone issuer. Null uses the default
+// (at+jwt).
+type ZoneResourceUpdateParamsJwtTyp string
+
+const (
+	ZoneResourceUpdateParamsJwtTypAtJwt ZoneResourceUpdateParamsJwtTyp = "at+jwt"
+	ZoneResourceUpdateParamsJwtTypJwt   ZoneResourceUpdateParamsJwtTyp = "JWT"
+)
 
 type ZoneResourceListParams struct {
 	// Cursor for forward pagination

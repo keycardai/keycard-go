@@ -46,6 +46,7 @@ func TestZoneResourceNewWithOptionalParams(t *testing.T) {
 			},
 			CredentialProviderID: keycard.String("credential_provider_id"),
 			Description:          keycard.String("description"),
+			JwtTyp:               keycard.ZoneResourceNewParamsJwtTypAtJwt,
 			Metadata: keycard.MetadataParam{
 				DocsURL: keycard.String("https://example.com"),
 				IconURL: keycard.String("https://example.com"),
@@ -130,6 +131,7 @@ func TestZoneResourceUpdateWithOptionalParams(t *testing.T) {
 			CredentialProviderID: keycard.String("credential_provider_id"),
 			Description:          keycard.String("description"),
 			Identifier:           keycard.String("x"),
+			JwtTyp:               keycard.ZoneResourceUpdateParamsJwtTypAtJwt,
 			Metadata: keycard.MetadataUpdateParam{
 				DocsURL: keycard.String("https://example.com"),
 				IconURL: keycard.String("https://example.com"),
