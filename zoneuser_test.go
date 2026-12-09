@@ -121,7 +121,11 @@ func TestZoneUserListWithOptionalParams(t *testing.T) {
 			FilterIssuer: keycard.ZoneUserListParamsFilterIssuerUnion{
 				OfString: keycard.String("string"),
 			},
+			FilterRoleScope: keycard.ZoneUserListParamsFilterRoleScopeUnscoped,
 			FilterRole: keycard.ZoneUserListParamsFilterRoleUnion{
+				OfString: keycard.String("string"),
+			},
+			FilterRoleNe: keycard.ZoneUserListParamsFilterRoleNeUnion{
 				OfString: keycard.String("string"),
 			},
 			FilterSubject: keycard.ZoneUserListParamsFilterSubjectUnion{

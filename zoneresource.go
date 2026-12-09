@@ -16,6 +16,7 @@ import (
 	"github.com/keycardai/keycard-go/option"
 	"github.com/keycardai/keycard-go/packages/param"
 	"github.com/keycardai/keycard-go/packages/respjson"
+	"github.com/keycardai/keycard-go/shared/constant"
 )
 
 // ZoneResourceService contains methods and other services that help with
@@ -184,12 +185,23 @@ type ZoneResourceNewParams struct {
 	// URLs that share the identifier as a prefix. Defaults to false: resources only
 	// match by exact identifier unless explicitly enabled.
 	Prefix param.Opt[bool] `json:"prefix,omitzero"`
+	// JWT header type for credentials minted by the zone issuer. Null uses the default
+	// (at+jwt).
+	//
+	// Any of "at+jwt", "JWT".
+	JwtTyp ZoneResourceNewParamsJwtTyp `json:"jwt_typ,omitzero"`
 	// The expected type of client for this credential. Native clients must use
 	// localhost URLs for redirect_uris or URIs with custom schemes. Web clients must
 	// use https URLs and must not use localhost as the hostname.
 	//
 	// Any of "native", "web".
 	ApplicationType ZoneResourceNewParamsApplicationType `json:"application_type,omitzero"`
+	// How the resource's API takes a vault credential that cannot go out as `Bearer`
+	// or `Basic`. `type` is `keycard-api-key` for an API key or `keycard-password` for
+	// a username and password. Token exchange reads it only when the resource's
+	// credential provider has type `keycard-vault`. Without it, the credential
+	// provider or the vault secret's type decides the token type.
+	CredentialPlacement ZoneResourceNewParamsCredentialPlacementUnion `json:"credential_placement,omitzero"`
 	// Entity metadata
 	Metadata MetadataParam `json:"metadata,omitzero"`
 	// Scopes supported by the resource
@@ -213,6 +225,186 @@ type ZoneResourceNewParamsApplicationType string
 const (
 	ZoneResourceNewParamsApplicationTypeNative ZoneResourceNewParamsApplicationType = "native"
 	ZoneResourceNewParamsApplicationTypeWeb    ZoneResourceNewParamsApplicationType = "web"
+)
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type ZoneResourceNewParamsCredentialPlacementUnion struct {
+	OfKeycardAPIKey   *ZoneResourceNewParamsCredentialPlacementKeycardAPIKey   `json:",omitzero,inline"`
+	OfKeycardPassword *ZoneResourceNewParamsCredentialPlacementKeycardPassword `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u ZoneResourceNewParamsCredentialPlacementUnion) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfKeycardAPIKey, u.OfKeycardPassword)
+}
+func (u *ZoneResourceNewParamsCredentialPlacementUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func init() {
+	apijson.RegisterUnion[ZoneResourceNewParamsCredentialPlacementUnion](
+		"type",
+		apijson.Discriminator[ZoneResourceNewParamsCredentialPlacementKeycardAPIKey]("keycard-api-key"),
+		apijson.Discriminator[ZoneResourceNewParamsCredentialPlacementKeycardPassword]("keycard-password"),
+	)
+}
+
+// How a client presents an API key. Token exchange returns it as `method` with the
+// `Keycard-API-Key` token type, and leaves out `type`. A request with any other
+// member fails with a 400.
+//
+// The properties In, Name, Type are required.
+type ZoneResourceNewParamsCredentialPlacementKeycardAPIKey struct {
+	// Where the client presents the key. `header`, `query` and `cookie` send it under
+	// `name`. `scheme` sends `Authorization: <name> <key>`. `query` is a last resort,
+	// because URLs end up in logs.
+	//
+	// Any of "header", "query", "cookie", "scheme".
+	In string `json:"in,omitzero" api:"required"`
+	// The name of the header, query parameter, cookie or authentication scheme, as an
+	// RFC 9110 `token` (§5.6.2): letters, digits and the symbols ! # $ % & ' \* + - .
+	// ^ \_ | ~ and the backtick. Header names (RFC 9110 §5.1), authentication schemes
+	// (§11.1) and cookie names (RFC 6265 §4.1.1) are tokens by definition. A query
+	// parameter name has no grammar of its own (RFC 3986 §3.4), so IAM holds it to the
+	// same set. Clients percent-encode it like any query parameter name. With
+	// `in: header`, it cannot be a header the client or a proxy sets itself: a
+	// forbidden request header of the Fetch standard, such as `Host`,
+	// `Content-Length`, `Cookie` or `Origin`, or a name starting `Proxy-` or `Sec-`,
+	// nor `Forwarded` or a name starting `X-Forwarded-`. Names match in any case.
+	Name string `json:"name" api:"required"`
+	// Only with `in: scheme`: the parameter that holds the key, sent as
+	// `Authorization: <name> <scheme_parameter>=<key>`. An authentication parameter
+	// name, so an RFC 9110 `token` (§11.2).
+	SchemeParameter param.Opt[string] `json:"scheme_parameter,omitzero"`
+	// Token exchange issues the key as `Keycard-API-Key`.
+	//
+	// This field can be elided, and will marshal its zero value as "keycard-api-key".
+	Type constant.KeycardAPIKey `json:"type" default:"keycard-api-key"`
+	paramObj
+}
+
+func (r ZoneResourceNewParamsCredentialPlacementKeycardAPIKey) MarshalJSON() (data []byte, err error) {
+	type shadow ZoneResourceNewParamsCredentialPlacementKeycardAPIKey
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *ZoneResourceNewParamsCredentialPlacementKeycardAPIKey) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func init() {
+	apijson.RegisterFieldValidator[ZoneResourceNewParamsCredentialPlacementKeycardAPIKey](
+		"in", "header", "query", "cookie", "scheme",
+	)
+}
+
+// How a client presents each value of a username and password, such as a client ID
+// and secret. Token exchange returns it as `method` with the `Keycard-Password`
+// token type, and leaves out `type`. The two values must not share an `in` and a
+// `name`, ignoring case in `name`. A request with any other member fails with
+// a 400.
+//
+// The properties Password, Type, Username are required.
+type ZoneResourceNewParamsCredentialPlacementKeycardPassword struct {
+	// Where a client presents one value of a username and password. A request with any
+	// other member fails with a 400.
+	Password ZoneResourceNewParamsCredentialPlacementKeycardPasswordPassword `json:"password,omitzero" api:"required"`
+	// Where a client presents one value of a username and password. A request with any
+	// other member fails with a 400.
+	Username ZoneResourceNewParamsCredentialPlacementKeycardPasswordUsername `json:"username,omitzero" api:"required"`
+	// Token exchange issues the username and password as `Keycard-Password`.
+	//
+	// This field can be elided, and will marshal its zero value as "keycard-password".
+	Type constant.KeycardPassword `json:"type" default:"keycard-password"`
+	paramObj
+}
+
+func (r ZoneResourceNewParamsCredentialPlacementKeycardPassword) MarshalJSON() (data []byte, err error) {
+	type shadow ZoneResourceNewParamsCredentialPlacementKeycardPassword
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *ZoneResourceNewParamsCredentialPlacementKeycardPassword) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Where a client presents one value of a username and password. A request with any
+// other member fails with a 400.
+//
+// The properties In, Name are required.
+type ZoneResourceNewParamsCredentialPlacementKeycardPasswordPassword struct {
+	// Where the client presents the value.
+	//
+	// Any of "header", "query".
+	In string `json:"in,omitzero" api:"required"`
+	// The name of the header or query parameter, as an RFC 9110 `token` (§5.6.2).
+	// Header names are tokens by definition (§5.1). A query parameter name has no
+	// grammar of its own (RFC 3986 §3.4), so IAM holds it to the same set. Clients
+	// percent-encode it like any query parameter name. With `in: header`, it cannot be
+	// a header the client or a proxy sets itself: a forbidden request header of the
+	// Fetch standard, such as `Host`, `Content-Length`, `Cookie` or `Origin`, or a
+	// name starting `Proxy-` or `Sec-`, nor `Forwarded` or a name starting
+	// `X-Forwarded-`. Names match in any case.
+	Name string `json:"name" api:"required"`
+	paramObj
+}
+
+func (r ZoneResourceNewParamsCredentialPlacementKeycardPasswordPassword) MarshalJSON() (data []byte, err error) {
+	type shadow ZoneResourceNewParamsCredentialPlacementKeycardPasswordPassword
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *ZoneResourceNewParamsCredentialPlacementKeycardPasswordPassword) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func init() {
+	apijson.RegisterFieldValidator[ZoneResourceNewParamsCredentialPlacementKeycardPasswordPassword](
+		"in", "header", "query",
+	)
+}
+
+// Where a client presents one value of a username and password. A request with any
+// other member fails with a 400.
+//
+// The properties In, Name are required.
+type ZoneResourceNewParamsCredentialPlacementKeycardPasswordUsername struct {
+	// Where the client presents the value.
+	//
+	// Any of "header", "query".
+	In string `json:"in,omitzero" api:"required"`
+	// The name of the header or query parameter, as an RFC 9110 `token` (§5.6.2).
+	// Header names are tokens by definition (§5.1). A query parameter name has no
+	// grammar of its own (RFC 3986 §3.4), so IAM holds it to the same set. Clients
+	// percent-encode it like any query parameter name. With `in: header`, it cannot be
+	// a header the client or a proxy sets itself: a forbidden request header of the
+	// Fetch standard, such as `Host`, `Content-Length`, `Cookie` or `Origin`, or a
+	// name starting `Proxy-` or `Sec-`, nor `Forwarded` or a name starting
+	// `X-Forwarded-`. Names match in any case.
+	Name string `json:"name" api:"required"`
+	paramObj
+}
+
+func (r ZoneResourceNewParamsCredentialPlacementKeycardPasswordUsername) MarshalJSON() (data []byte, err error) {
+	type shadow ZoneResourceNewParamsCredentialPlacementKeycardPasswordUsername
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *ZoneResourceNewParamsCredentialPlacementKeycardPasswordUsername) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func init() {
+	apijson.RegisterFieldValidator[ZoneResourceNewParamsCredentialPlacementKeycardPasswordUsername](
+		"in", "header", "query",
+	)
+}
+
+// JWT header type for credentials minted by the zone issuer. Null uses the default
+// (at+jwt).
+type ZoneResourceNewParamsJwtTyp string
+
+const (
+	ZoneResourceNewParamsJwtTypAtJwt ZoneResourceNewParamsJwtTyp = "at+jwt"
+	ZoneResourceNewParamsJwtTypJwt   ZoneResourceNewParamsJwtTyp = "JWT"
 )
 
 type ZoneResourceGetParams struct {
@@ -268,6 +460,17 @@ type ZoneResourceUpdateParams struct {
 	// When true, the resource identifier is treated as a URI prefix, protecting all
 	// URLs that share the identifier as a prefix.
 	Prefix param.Opt[bool] `json:"prefix,omitzero"`
+	// How the resource's API takes a vault credential that cannot go out as `Bearer`
+	// or `Basic`. `type` is `keycard-api-key` for an API key or `keycard-password` for
+	// a username and password. Token exchange reads it only when the resource's
+	// credential provider has type `keycard-vault`. Without it, the credential
+	// provider or the vault secret's type decides the token type.
+	CredentialPlacement ZoneResourceUpdateParamsCredentialPlacementUnion `json:"credential_placement,omitzero"`
+	// JWT header type for credentials minted by the zone issuer. Null uses the default
+	// (at+jwt).
+	//
+	// Any of "at+jwt", "JWT".
+	JwtTyp ZoneResourceUpdateParamsJwtTyp `json:"jwt_typ,omitzero"`
 	// Entity metadata (set to null or {} to remove metadata)
 	Metadata MetadataUpdateParam `json:"metadata,omitzero"`
 	// Scopes supported by the resource (set to null to unset)
@@ -297,6 +500,186 @@ type ZoneResourceUpdateParamsApplicationType string
 const (
 	ZoneResourceUpdateParamsApplicationTypeNative ZoneResourceUpdateParamsApplicationType = "native"
 	ZoneResourceUpdateParamsApplicationTypeWeb    ZoneResourceUpdateParamsApplicationType = "web"
+)
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type ZoneResourceUpdateParamsCredentialPlacementUnion struct {
+	OfKeycardAPIKey   *ZoneResourceUpdateParamsCredentialPlacementKeycardAPIKey   `json:",omitzero,inline"`
+	OfKeycardPassword *ZoneResourceUpdateParamsCredentialPlacementKeycardPassword `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u ZoneResourceUpdateParamsCredentialPlacementUnion) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfKeycardAPIKey, u.OfKeycardPassword)
+}
+func (u *ZoneResourceUpdateParamsCredentialPlacementUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func init() {
+	apijson.RegisterUnion[ZoneResourceUpdateParamsCredentialPlacementUnion](
+		"type",
+		apijson.Discriminator[ZoneResourceUpdateParamsCredentialPlacementKeycardAPIKey]("keycard-api-key"),
+		apijson.Discriminator[ZoneResourceUpdateParamsCredentialPlacementKeycardPassword]("keycard-password"),
+	)
+}
+
+// How a client presents an API key. Token exchange returns it as `method` with the
+// `Keycard-API-Key` token type, and leaves out `type`. A request with any other
+// member fails with a 400.
+//
+// The properties In, Name, Type are required.
+type ZoneResourceUpdateParamsCredentialPlacementKeycardAPIKey struct {
+	// Where the client presents the key. `header`, `query` and `cookie` send it under
+	// `name`. `scheme` sends `Authorization: <name> <key>`. `query` is a last resort,
+	// because URLs end up in logs.
+	//
+	// Any of "header", "query", "cookie", "scheme".
+	In string `json:"in,omitzero" api:"required"`
+	// The name of the header, query parameter, cookie or authentication scheme, as an
+	// RFC 9110 `token` (§5.6.2): letters, digits and the symbols ! # $ % & ' \* + - .
+	// ^ \_ | ~ and the backtick. Header names (RFC 9110 §5.1), authentication schemes
+	// (§11.1) and cookie names (RFC 6265 §4.1.1) are tokens by definition. A query
+	// parameter name has no grammar of its own (RFC 3986 §3.4), so IAM holds it to the
+	// same set. Clients percent-encode it like any query parameter name. With
+	// `in: header`, it cannot be a header the client or a proxy sets itself: a
+	// forbidden request header of the Fetch standard, such as `Host`,
+	// `Content-Length`, `Cookie` or `Origin`, or a name starting `Proxy-` or `Sec-`,
+	// nor `Forwarded` or a name starting `X-Forwarded-`. Names match in any case.
+	Name string `json:"name" api:"required"`
+	// Only with `in: scheme`: the parameter that holds the key, sent as
+	// `Authorization: <name> <scheme_parameter>=<key>`. An authentication parameter
+	// name, so an RFC 9110 `token` (§11.2).
+	SchemeParameter param.Opt[string] `json:"scheme_parameter,omitzero"`
+	// Token exchange issues the key as `Keycard-API-Key`.
+	//
+	// This field can be elided, and will marshal its zero value as "keycard-api-key".
+	Type constant.KeycardAPIKey `json:"type" default:"keycard-api-key"`
+	paramObj
+}
+
+func (r ZoneResourceUpdateParamsCredentialPlacementKeycardAPIKey) MarshalJSON() (data []byte, err error) {
+	type shadow ZoneResourceUpdateParamsCredentialPlacementKeycardAPIKey
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *ZoneResourceUpdateParamsCredentialPlacementKeycardAPIKey) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func init() {
+	apijson.RegisterFieldValidator[ZoneResourceUpdateParamsCredentialPlacementKeycardAPIKey](
+		"in", "header", "query", "cookie", "scheme",
+	)
+}
+
+// How a client presents each value of a username and password, such as a client ID
+// and secret. Token exchange returns it as `method` with the `Keycard-Password`
+// token type, and leaves out `type`. The two values must not share an `in` and a
+// `name`, ignoring case in `name`. A request with any other member fails with
+// a 400.
+//
+// The properties Password, Type, Username are required.
+type ZoneResourceUpdateParamsCredentialPlacementKeycardPassword struct {
+	// Where a client presents one value of a username and password. A request with any
+	// other member fails with a 400.
+	Password ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordPassword `json:"password,omitzero" api:"required"`
+	// Where a client presents one value of a username and password. A request with any
+	// other member fails with a 400.
+	Username ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordUsername `json:"username,omitzero" api:"required"`
+	// Token exchange issues the username and password as `Keycard-Password`.
+	//
+	// This field can be elided, and will marshal its zero value as "keycard-password".
+	Type constant.KeycardPassword `json:"type" default:"keycard-password"`
+	paramObj
+}
+
+func (r ZoneResourceUpdateParamsCredentialPlacementKeycardPassword) MarshalJSON() (data []byte, err error) {
+	type shadow ZoneResourceUpdateParamsCredentialPlacementKeycardPassword
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *ZoneResourceUpdateParamsCredentialPlacementKeycardPassword) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Where a client presents one value of a username and password. A request with any
+// other member fails with a 400.
+//
+// The properties In, Name are required.
+type ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordPassword struct {
+	// Where the client presents the value.
+	//
+	// Any of "header", "query".
+	In string `json:"in,omitzero" api:"required"`
+	// The name of the header or query parameter, as an RFC 9110 `token` (§5.6.2).
+	// Header names are tokens by definition (§5.1). A query parameter name has no
+	// grammar of its own (RFC 3986 §3.4), so IAM holds it to the same set. Clients
+	// percent-encode it like any query parameter name. With `in: header`, it cannot be
+	// a header the client or a proxy sets itself: a forbidden request header of the
+	// Fetch standard, such as `Host`, `Content-Length`, `Cookie` or `Origin`, or a
+	// name starting `Proxy-` or `Sec-`, nor `Forwarded` or a name starting
+	// `X-Forwarded-`. Names match in any case.
+	Name string `json:"name" api:"required"`
+	paramObj
+}
+
+func (r ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordPassword) MarshalJSON() (data []byte, err error) {
+	type shadow ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordPassword
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordPassword) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func init() {
+	apijson.RegisterFieldValidator[ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordPassword](
+		"in", "header", "query",
+	)
+}
+
+// Where a client presents one value of a username and password. A request with any
+// other member fails with a 400.
+//
+// The properties In, Name are required.
+type ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordUsername struct {
+	// Where the client presents the value.
+	//
+	// Any of "header", "query".
+	In string `json:"in,omitzero" api:"required"`
+	// The name of the header or query parameter, as an RFC 9110 `token` (§5.6.2).
+	// Header names are tokens by definition (§5.1). A query parameter name has no
+	// grammar of its own (RFC 3986 §3.4), so IAM holds it to the same set. Clients
+	// percent-encode it like any query parameter name. With `in: header`, it cannot be
+	// a header the client or a proxy sets itself: a forbidden request header of the
+	// Fetch standard, such as `Host`, `Content-Length`, `Cookie` or `Origin`, or a
+	// name starting `Proxy-` or `Sec-`, nor `Forwarded` or a name starting
+	// `X-Forwarded-`. Names match in any case.
+	Name string `json:"name" api:"required"`
+	paramObj
+}
+
+func (r ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordUsername) MarshalJSON() (data []byte, err error) {
+	type shadow ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordUsername
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordUsername) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func init() {
+	apijson.RegisterFieldValidator[ZoneResourceUpdateParamsCredentialPlacementKeycardPasswordUsername](
+		"in", "header", "query",
+	)
+}
+
+// JWT header type for credentials minted by the zone issuer. Null uses the default
+// (at+jwt).
+type ZoneResourceUpdateParamsJwtTyp string
+
+const (
+	ZoneResourceUpdateParamsJwtTypAtJwt ZoneResourceUpdateParamsJwtTyp = "at+jwt"
+	ZoneResourceUpdateParamsJwtTypJwt   ZoneResourceUpdateParamsJwtTyp = "JWT"
 )
 
 type ZoneResourceListParams struct {
