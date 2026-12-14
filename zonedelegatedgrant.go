@@ -270,7 +270,10 @@ type ZoneDelegatedGrantListParams struct {
 	Limit param.Opt[int64] `query:"limit,omitzero" json:"-"`
 	// Filter by resource ID
 	ResourceID param.Opt[string] `query:"resource_id,omitzero" json:"-"`
-	// Comma-separated sort fields. Prefix with - for descending. Allowed: created_at
+	// Comma-separated sort fields. Prefix with - for descending. Allowed: created_at,
+	// status. Defaults to -created_at. status sorts active, expired, then revoked
+	// (-status reverses this order). Use status,-created_at to group active grants
+	// first with newest first within each status.
 	Sort param.Opt[string] `query:"sort,omitzero" json:"-"`
 	// Filter by user ID
 	UserID param.Opt[string] `query:"user_id,omitzero" json:"-"`
