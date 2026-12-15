@@ -281,27 +281,30 @@ type ProviderProtocolsOauth2 struct {
 	ScopeSeparator  string   `json:"scope_separator" api:"nullable"`
 	ScopesSupported []string `json:"scopes_supported" api:"nullable"`
 	TokenEndpoint   string   `json:"token_endpoint" api:"nullable" format:"uri"`
+	// Client authentication methods supported by the token endpoint.
+	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
 	// Dot-separated path to the access token in the token response body. Defaults to
 	// "access_token". Slack v2 uses "authed_user.access_token".
 	TokenResponseAccessTokenPointer string `json:"token_response_access_token_pointer" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Issuer                          respjson.Field
-		AuthorizationEndpoint           respjson.Field
-		AuthorizationParameters         respjson.Field
-		AuthorizationResourceEnabled    respjson.Field
-		AuthorizationResourceParameter  respjson.Field
-		CodeChallengeMethodsSupported   respjson.Field
-		Jwks                            respjson.Field
-		JwksUri                         respjson.Field
-		RegistrationEndpoint            respjson.Field
-		ScopeParameter                  respjson.Field
-		ScopeSeparator                  respjson.Field
-		ScopesSupported                 respjson.Field
-		TokenEndpoint                   respjson.Field
-		TokenResponseAccessTokenPointer respjson.Field
-		ExtraFields                     map[string]respjson.Field
-		raw                             string
+		Issuer                            respjson.Field
+		AuthorizationEndpoint             respjson.Field
+		AuthorizationParameters           respjson.Field
+		AuthorizationResourceEnabled      respjson.Field
+		AuthorizationResourceParameter    respjson.Field
+		CodeChallengeMethodsSupported     respjson.Field
+		Jwks                              respjson.Field
+		JwksUri                           respjson.Field
+		RegistrationEndpoint              respjson.Field
+		ScopeParameter                    respjson.Field
+		ScopeSeparator                    respjson.Field
+		ScopesSupported                   respjson.Field
+		TokenEndpoint                     respjson.Field
+		TokenEndpointAuthMethodsSupported respjson.Field
+		TokenResponseAccessTokenPointer   respjson.Field
+		ExtraFields                       map[string]respjson.Field
+		raw                               string
 	} `json:"-"`
 }
 
@@ -616,6 +619,11 @@ type ZoneProviderNewParamsProtocolsOauth2 struct {
 	AuthorizationParameters       map[string]string `json:"authorization_parameters,omitzero"`
 	CodeChallengeMethodsSupported []string          `json:"code_challenge_methods_supported,omitzero"`
 	ScopesSupported               []string          `json:"scopes_supported,omitzero"`
+	// Client authentication methods supported by the token endpoint.
+	//
+	// Any of "none", "client_secret_post", "client_secret_basic", "client_secret_jwt",
+	// "private_key_jwt", "tls_client_auth", "self_signed_tls_client_auth".
+	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported,omitzero"`
 	paramObj
 }
 
@@ -796,6 +804,11 @@ type ZoneProviderUpdateParamsProtocolsOauth2 struct {
 	// until removed, so add a rotated key before the issuer signs with it.
 	Jwks            ZoneProviderUpdateParamsProtocolsOauth2Jwks `json:"jwks,omitzero"`
 	ScopesSupported []string                                    `json:"scopes_supported,omitzero"`
+	// Client authentication methods supported by the token endpoint.
+	//
+	// Any of "none", "client_secret_post", "client_secret_basic", "client_secret_jwt",
+	// "private_key_jwt", "tls_client_auth", "self_signed_tls_client_auth".
+	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported,omitzero"`
 	paramObj
 }
 
