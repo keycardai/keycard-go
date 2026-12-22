@@ -55,7 +55,9 @@ func (r *ZoneSessionService) Get(ctx context.Context, id string, query ZoneSessi
 	return res, err
 }
 
-// Revokes an active session
+// Revokes the target and its federated descendants if their stored status is
+// active, even after effective expiry. Other stored-active descendants are revoked
+// if live or marked expired if not.
 func (r *ZoneSessionService) Update(ctx context.Context, id string, params ZoneSessionUpdateParams, opts ...option.RequestOption) (res *SessionUnion, err error) {
 	opts = slices.Concat(r.Options, opts)
 	if params.ZoneID == "" {
@@ -86,9 +88,10 @@ func (r *ZoneSessionService) List(ctx context.Context, zoneID string, query Zone
 	return res, err
 }
 
-// Revokes a session and all its child sessions, including nested descendants,
-// without deleting their stored records. Revoking an already-revoked session is
-// idempotent and returns 204 No Content.
+// Revokes the target and its federated descendants if their stored status is
+// active, even after effective expiry. Other stored-active descendants are revoked
+// if live or marked expired if not. Returns 204 even if the target was already
+// revoked or marked expired.
 func (r *ZoneSessionService) Delete(ctx context.Context, id string, body ZoneSessionDeleteParams, opts ...option.RequestOption) (err error) {
 	opts = slices.Concat(r.Options, opts)
 	opts = append([]option.RequestOption{option.WithHeader("Accept", "*/*")}, opts...)
@@ -135,7 +138,7 @@ type SessionUnion struct {
 	Subject     string    `json:"subject"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	// This field is from variant [SessionUserSessionType].
-	User User `json:"user"`
+	User SessionUserSessionTypeUser `json:"user"`
 	// This field is from variant [SessionUserSessionType].
 	UserAgent UserAgent `json:"user_agent"`
 	// This field is from variant [SessionUserSessionType].
@@ -257,7 +260,7 @@ type SessionUserSessionType struct {
 	// An authenticated user entity
 	//
 	// Deprecated: deprecated
-	User User `json:"user"`
+	User SessionUserSessionTypeUser `json:"user"`
 	// A User Agent represents a user agent (browser, desktop app, CLI tool) that can
 	// initiate user sessions via OAuth 2.0 Dynamic Client Registration.
 	//
@@ -318,6 +321,313 @@ type SessionUserSessionTypeMetadata struct {
 // Returns the unmodified JSON received from the API
 func (r SessionUserSessionTypeMetadata) RawJSON() string { return r.JSON.raw }
 func (r *SessionUserSessionTypeMetadata) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// An authenticated user entity
+//
+// Deprecated: deprecated
+type SessionUserSessionTypeUser struct {
+	// Unique identifier of the user
+	ID string `json:"id" api:"required"`
+	// Entity creation timestamp
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// Email address of the user
+	Email string `json:"email" api:"required" format:"email"`
+	// Whether the email address has been verified
+	EmailVerified bool `json:"email_verified" api:"required"`
+	// Whether the user is synced from an external directory over SCIM. When true the
+	// user is directory-owned: `status` cannot be changed and the user cannot be
+	// deleted through this API while the zone has `external_sync_enabled` set.
+	External bool `json:"external" api:"required"`
+	// Zone-scoped user identifier. Defaults to the user's Keycard ID. When the
+	// provider has user_identifier_claim configured, the value is set from that claim
+	// at user creation time.
+	Identifier string `json:"identifier" api:"required"`
+	// Organization that owns this user
+	OrganizationID string `json:"organization_id" api:"required"`
+	// Status of the user. Disabled users cannot authenticate.
+	//
+	// Any of "active", "disabled".
+	Status string `json:"status" api:"required"`
+	// Entity update timestamp
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Zone this user belongs to
+	ZoneID string `json:"zone_id" api:"required"`
+	// Date when the user was last authenticated
+	AuthenticatedAt string `json:"authenticated_at"`
+	// Deprecated: read a user's credentials from
+	// `GET /zones/{zoneId}/users/{id}/credentials` instead. Authentication credentials
+	// for this user. Returned by the list and single-user GET endpoints when
+	// `expand[]=credentials` or `expand[]=credentials.provider` is set. The latter
+	// also inlines the identity provider on federation credentials when available.
+	//
+	// Deprecated: deprecated
+	Credentials []SessionUserSessionTypeUserCredentialUnion `json:"credentials"`
+	// Delegated-grant count for this user. Populated only when `expand[]=grant_count`
+	// is set on the listing endpoint.
+	GrantCount int64 `json:"grant_count"`
+	// Groups this user belongs to within the zone. Populated only when
+	// `expand[]=groups` is set on the listing endpoint.
+	Groups []SessionUserSessionTypeUserGroup `json:"groups"`
+	// Issuer identifier of the identity provider
+	Issuer string `json:"issuer"`
+	// Reference to the identity provider. This field is undefined when the source
+	// identity provider is deleted but the user is not deleted.
+	ProviderID string `json:"provider_id"`
+	// Role grants for this user within the zone. Populated only when
+	// `expand[]=role-assignments` is set on the listing endpoint.
+	RoleAssignments []SessionUserSessionTypeUserRoleAssignment `json:"role_assignments"`
+	// Session count for this user. Populated only when `expand[]=session_count` is set
+	// on the listing endpoint.
+	SessionCount int64 `json:"session_count"`
+	// Subject identifier from the identity provider
+	Subject string `json:"subject"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID              respjson.Field
+		CreatedAt       respjson.Field
+		Email           respjson.Field
+		EmailVerified   respjson.Field
+		External        respjson.Field
+		Identifier      respjson.Field
+		OrganizationID  respjson.Field
+		Status          respjson.Field
+		UpdatedAt       respjson.Field
+		ZoneID          respjson.Field
+		AuthenticatedAt respjson.Field
+		Credentials     respjson.Field
+		GrantCount      respjson.Field
+		Groups          respjson.Field
+		Issuer          respjson.Field
+		ProviderID      respjson.Field
+		RoleAssignments respjson.Field
+		SessionCount    respjson.Field
+		Subject         respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r SessionUserSessionTypeUser) RawJSON() string { return r.JSON.raw }
+func (r *SessionUserSessionTypeUser) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// SessionUserSessionTypeUserCredentialUnion contains all possible properties and
+// values from [SessionUserSessionTypeUserCredentialUserCredentialFederation],
+// [SessionUserSessionTypeUserCredentialUserCredentialPassword].
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type SessionUserSessionTypeUserCredentialUnion struct {
+	CreatedAt time.Time `json:"created_at"`
+	// This field is from variant
+	// [SessionUserSessionTypeUserCredentialUserCredentialFederation].
+	ProviderID string    `json:"provider_id"`
+	Type       string    `json:"type"`
+	UpdatedAt  time.Time `json:"updated_at"`
+	// This field is from variant
+	// [SessionUserSessionTypeUserCredentialUserCredentialFederation].
+	Issuer string `json:"issuer"`
+	// This field is from variant
+	// [SessionUserSessionTypeUserCredentialUserCredentialFederation].
+	Provider Provider `json:"provider"`
+	// This field is from variant
+	// [SessionUserSessionTypeUserCredentialUserCredentialFederation].
+	Subject string `json:"subject"`
+	JSON    struct {
+		CreatedAt  respjson.Field
+		ProviderID respjson.Field
+		Type       respjson.Field
+		UpdatedAt  respjson.Field
+		Issuer     respjson.Field
+		Provider   respjson.Field
+		Subject    respjson.Field
+		raw        string
+	} `json:"-"`
+}
+
+func (u SessionUserSessionTypeUserCredentialUnion) AsUserCredentialFederation() (v SessionUserSessionTypeUserCredentialUserCredentialFederation) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u SessionUserSessionTypeUserCredentialUnion) AsUserCredentialPassword() (v SessionUserSessionTypeUserCredentialUserCredentialPassword) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u SessionUserSessionTypeUserCredentialUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *SessionUserSessionTypeUserCredentialUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Federation credential: the user authenticates through an identity provider.
+type SessionUserSessionTypeUserCredentialUserCredentialFederation struct {
+	// Entity creation timestamp
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// ID of the identity provider backing this credential. `null` when the source
+	// provider has been deleted.
+	ProviderID string `json:"provider_id" api:"required"`
+	// Any of "federation".
+	Type string `json:"type" api:"required"`
+	// Entity update timestamp
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Issuer identifier of the identity provider.
+	Issuer string `json:"issuer"`
+	// A Provider is a system that supplies access to Resources and allows actors
+	// (Users or Applications) to authenticate.
+	Provider Provider `json:"provider"`
+	// Subject identifier from the identity provider.
+	Subject string `json:"subject"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CreatedAt   respjson.Field
+		ProviderID  respjson.Field
+		Type        respjson.Field
+		UpdatedAt   respjson.Field
+		Issuer      respjson.Field
+		Provider    respjson.Field
+		Subject     respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r SessionUserSessionTypeUserCredentialUserCredentialFederation) RawJSON() string {
+	return r.JSON.raw
+}
+func (r *SessionUserSessionTypeUserCredentialUserCredentialFederation) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Password credential: the user authenticates with email and password. The email
+// lives on the user.
+type SessionUserSessionTypeUserCredentialUserCredentialPassword struct {
+	// Entity creation timestamp
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// Any of "password".
+	Type string `json:"type" api:"required"`
+	// Entity update timestamp
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CreatedAt   respjson.Field
+		Type        respjson.Field
+		UpdatedAt   respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r SessionUserSessionTypeUserCredentialUserCredentialPassword) RawJSON() string {
+	return r.JSON.raw
+}
+func (r *SessionUserSessionTypeUserCredentialUserCredentialPassword) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A group a user belongs to within a zone.
+type SessionUserSessionTypeUserGroup struct {
+	// Unique identifier of the group
+	ID string `json:"id" api:"required"`
+	// Whether the group is synced from an external directory. When true the group is
+	// directory-owned and its membership is read-only; when false it is managed in
+	// Keycard.
+	External bool `json:"external" api:"required"`
+	// Issuer of the external directory the group was synced from. `null` for groups
+	// managed in Keycard. Read-only: set by external sync, never by the caller.
+	ExternalIssuer string `json:"external_issuer" api:"required"`
+	// Zone-unique slug that policy rules match on.
+	Identifier string `json:"identifier" api:"required"`
+	// Human-readable group name
+	Name string `json:"name" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID             respjson.Field
+		External       respjson.Field
+		ExternalIssuer respjson.Field
+		Identifier     respjson.Field
+		Name           respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r SessionUserSessionTypeUserGroup) RawJSON() string { return r.JSON.raw }
+func (r *SessionUserSessionTypeUserGroup) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A role granted to a user within a zone.
+type SessionUserSessionTypeUserRoleAssignment struct {
+	// ID of the assigned role
+	RoleID string `json:"role_id" api:"required"`
+	// Role identifier: a lowercase slug (letters and digits separated by single
+	// hyphens or underscores), unique per owner type within a zone. Role identifiers
+	// surface in policy evaluation, so the slug restriction keeps them unambiguous in
+	// policy text.
+	RoleIdentifier string `json:"role_identifier" api:"required"`
+	// Owner type of the granted role. Disambiguates roles that share an identifier
+	// across owner types.
+	//
+	// Any of "platform", "customer".
+	RoleOwnerType string `json:"role_owner_type" api:"required"`
+	// The resource this grant is scoped to, or null when the grant is unscoped
+	// (applies to the owning zone itself).
+	Scope SessionUserSessionTypeUserRoleAssignmentScope `json:"scope" api:"required"`
+	// The principal that holds this grant: `user` when assigned directly to the user,
+	// or `group` when inherited through group membership.
+	//
+	// Any of "user", "group".
+	Source string `json:"source" api:"required"`
+	// ID of the group this grant is inherited from. Present only when `source` is
+	// `group`.
+	GroupID string `json:"group_id"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		RoleID         respjson.Field
+		RoleIdentifier respjson.Field
+		RoleOwnerType  respjson.Field
+		Scope          respjson.Field
+		Source         respjson.Field
+		GroupID        respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r SessionUserSessionTypeUserRoleAssignment) RawJSON() string { return r.JSON.raw }
+func (r *SessionUserSessionTypeUserRoleAssignment) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The resource this grant is scoped to, or null when the grant is unscoped
+// (applies to the owning zone itself).
+type SessionUserSessionTypeUserRoleAssignmentScope struct {
+	// The ID of the scoped resource.
+	ID string `json:"id" api:"required"`
+	// The kind of resource this grant is scoped to (e.g. `zone`).
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r SessionUserSessionTypeUserRoleAssignmentScope) RawJSON() string { return r.JSON.raw }
+func (r *SessionUserSessionTypeUserRoleAssignmentScope) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
