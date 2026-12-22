@@ -44,7 +44,11 @@ func NewZoneUserService(opts ...option.RequestOption) (r ZoneUserService) {
 // Returns details of a specific user by user ID. Use `expand[]=role-assignments`
 // for the user's structured role grants and `expand[]=groups` for the user's group
 // memberships. Role grants are direct only by default, each tagged with `source`;
-// use `role_source=all` to also include group-inherited.
+// use `role_source=all` to also include group-inherited. Use
+// `expand[]=credentials` to include the user's authentication credentials without
+// inlining providers, or `expand[]=credentials.provider` to also inline the full
+// identity provider on each federation credential. Both credential expansions are
+// deprecated: use `GET /zones/{zoneId}/users/{id}/credentials` instead.
 func (r *ZoneUserService) Get(ctx context.Context, id string, params ZoneUserGetParams, opts ...option.RequestOption) (res *User, err error) {
 	opts = slices.Concat(r.Options, opts)
 	if params.ZoneID == "" {
@@ -88,22 +92,25 @@ func (r *ZoneUserService) Update(ctx context.Context, id string, params ZoneUser
 // memberships, `expand[]=credentials` to include each user's authentication
 // credentials (each with its `provider_id`), and `expand[]=credentials.provider`
 // to additionally inline the full identity provider on each federation credential.
-// Filter by exact email via `filter[email]` and by exact identifier via
+// The `credentials` and `credentials.provider` expansions are deprecated: read a
+// user's credentials from `GET /zones/{zoneId}/users/{id}/credentials`. Filter by
+// exact email via `filter[email]` and by exact identifier via
 // `filter[identifier]`; restrict to members of a group via `filter[groups]`
-// (repeatable, OR'd across values); restrict to users directly granted a role via
+// (repeatable, OR'd across values); restrict to users granted a role via
 // `filter[role]` (role identifier, repeatable up to 100, OR'd across values;
-// group-inherited grants do not match); pass `filter[external]=false` for only
-// users managed in Keycard or `filter[external]=true` for only users provisioned
-// by an external directory (omit to list both); match exactly on the user's
-// `subject` and `issuer` via `filter[subject]` and `filter[issuer]` (each
-// repeatable and OR'd across values; AND'd with each other); search via
-// `query[email]` / `query[subject]` / `query[]` (substring match, OR'd across
-// repeated values). `query[]` matches against email and the user's `subject`. Pass
-// `filter[id]` (repeatable, max 100) to restrict results to a known set of users —
-// mutually exclusive with `after`/`before` (returns 400 if combined). When
-// `filter[id]` is set, `limit` is ignored and the response contains every
-// requested user that exists in the zone, in a single page. IDs not in the zone
-// are silently omitted.
+// matches direct grants by default — pass `role_source=group` or `role_source=all`
+// for group-inherited grants, and `filter[role_scope]=unscoped|scoped` to restrict
+// by grant scope); pass `filter[external]=false` for only users managed in Keycard
+// or `filter[external]=true` for only users provisioned by an external directory
+// (omit to list both); match exactly on the user's `subject` and `issuer` via
+// `filter[subject]` and `filter[issuer]` (each repeatable and OR'd across values;
+// AND'd with each other); search via `query[email]` / `query[subject]` / `query[]`
+// (substring match, OR'd across repeated values). `query[]` matches against email
+// and the user's `subject`. Pass `filter[id]` (repeatable, max 100) to restrict
+// results to a known set of users — mutually exclusive with `after`/`before`
+// (returns 400 if combined). When `filter[id]` is set, `limit` is ignored and the
+// response contains every requested user that exists in the zone, in a single
+// page. IDs not in the zone are silently omitted.
 func (r *ZoneUserService) List(ctx context.Context, zoneID string, query ZoneUserListParams, opts ...option.RequestOption) (res *ZoneUserListResponse, err error) {
 	opts = slices.Concat(r.Options, opts)
 	if zoneID == "" {
@@ -162,9 +169,13 @@ type User struct {
 	ZoneID string `json:"zone_id" api:"required"`
 	// Date when the user was last authenticated
 	AuthenticatedAt string `json:"authenticated_at"`
-	// Authentication credentials for this user, each carrying its identity provider
-	// for federation credentials. Populated only when `expand[]=credentials` is set on
-	// the listing endpoint.
+	// Deprecated: read a user's credentials from
+	// `GET /zones/{zoneId}/users/{id}/credentials` instead. Authentication credentials
+	// for this user. Returned by the list and single-user GET endpoints when
+	// `expand[]=credentials` or `expand[]=credentials.provider` is set. The latter
+	// also inlines the identity provider on federation credentials when available.
+	//
+	// Deprecated: deprecated
 	Credentials []UserCredentialUnion `json:"credentials"`
 	// Delegated-grant count for this user. Populated only when `expand[]=grant_count`
 	// is set on the listing endpoint.
@@ -239,7 +250,7 @@ type UserCredentialUnion struct {
 	// This field is from variant [UserCredentialUserCredentialFederation].
 	Issuer string `json:"issuer"`
 	// This field is from variant [UserCredentialUserCredentialFederation].
-	Provider Provider `json:"provider"`
+	Provider UserCredentialUserCredentialFederationProvider `json:"provider"`
 	// This field is from variant [UserCredentialUserCredentialFederation].
 	Subject string `json:"subject"`
 	JSON    struct {
@@ -286,7 +297,7 @@ type UserCredentialUserCredentialFederation struct {
 	Issuer string `json:"issuer"`
 	// A Provider is a system that supplies access to Resources and allows actors
 	// (Users or Applications) to authenticate.
-	Provider Provider `json:"provider"`
+	Provider UserCredentialUserCredentialFederationProvider `json:"provider"`
 	// Subject identifier from the identity provider.
 	Subject string `json:"subject"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
@@ -306,6 +317,257 @@ type UserCredentialUserCredentialFederation struct {
 // Returns the unmodified JSON received from the API
 func (r UserCredentialUserCredentialFederation) RawJSON() string { return r.JSON.raw }
 func (r *UserCredentialUserCredentialFederation) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A Provider is a system that supplies access to Resources and allows actors
+// (Users or Applications) to authenticate.
+type UserCredentialUserCredentialFederationProvider struct {
+	// Unique identifier of the provider
+	ID string `json:"id" api:"required"`
+	// Entity creation timestamp
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// User specified identifier, unique within the zone
+	Identifier string `json:"identifier" api:"required"`
+	// Human-readable name
+	Name string `json:"name" api:"required"`
+	// Organization that owns this provider
+	OrganizationID string `json:"organization_id" api:"required"`
+	// Who owns this provider. Platform-owned providers cannot be modified via API.
+	//
+	// Any of "platform", "customer".
+	OwnerType string `json:"owner_type" api:"required"`
+	// URL-safe identifier, unique within the zone
+	Slug string `json:"slug" api:"required"`
+	// Entity update timestamp
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Zone this provider belongs to
+	ZoneID string `json:"zone_id" api:"required"`
+	// OAuth 2.0 client identifier
+	ClientID string `json:"client_id" api:"nullable"`
+	// Indicates whether a client secret is configured
+	ClientSecretSet bool `json:"client_secret_set"`
+	// Human-readable description
+	Description string `json:"description" api:"nullable"`
+	// Provider metadata
+	Metadata UserCredentialUserCredentialFederationProviderMetadata `json:"metadata" api:"nullable"`
+	// Protocol-specific configuration
+	Protocols UserCredentialUserCredentialFederationProviderProtocols `json:"protocols" api:"nullable"`
+	// Any of "external", "keycard-vault", "keycard-sts".
+	Type string `json:"type"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID              respjson.Field
+		CreatedAt       respjson.Field
+		Identifier      respjson.Field
+		Name            respjson.Field
+		OrganizationID  respjson.Field
+		OwnerType       respjson.Field
+		Slug            respjson.Field
+		UpdatedAt       respjson.Field
+		ZoneID          respjson.Field
+		ClientID        respjson.Field
+		ClientSecretSet respjson.Field
+		Description     respjson.Field
+		Metadata        respjson.Field
+		Protocols       respjson.Field
+		Type            respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r UserCredentialUserCredentialFederationProvider) RawJSON() string { return r.JSON.raw }
+func (r *UserCredentialUserCredentialFederationProvider) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Provider metadata
+type UserCredentialUserCredentialFederationProviderMetadata struct {
+	// Icon URL
+	IconURL string `json:"icon_url" format:"uri"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		IconURL     respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r UserCredentialUserCredentialFederationProviderMetadata) RawJSON() string { return r.JSON.raw }
+func (r *UserCredentialUserCredentialFederationProviderMetadata) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Protocol-specific configuration
+type UserCredentialUserCredentialFederationProviderProtocols struct {
+	// OAuth 2.0 protocol configuration
+	Oauth2 UserCredentialUserCredentialFederationProviderProtocolsOauth2 `json:"oauth2" api:"nullable"`
+	// OpenID Connect protocol configuration
+	Openid UserCredentialUserCredentialFederationProviderProtocolsOpenid `json:"openid" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Oauth2      respjson.Field
+		Openid      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r UserCredentialUserCredentialFederationProviderProtocols) RawJSON() string { return r.JSON.raw }
+func (r *UserCredentialUserCredentialFederationProviderProtocols) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// OAuth 2.0 protocol configuration
+type UserCredentialUserCredentialFederationProviderProtocolsOauth2 struct {
+	// OIDC issuer URL used for discovery and token validation.
+	Issuer                string `json:"issuer" api:"required" format:"uri"`
+	AuthorizationEndpoint string `json:"authorization_endpoint" api:"nullable" format:"uri"`
+	// Custom query parameters appended to authorization redirect URLs. Use for
+	// non-standard providers (e.g. Google prompt=consent, access_type=offline).
+	AuthorizationParameters map[string]string `json:"authorization_parameters" api:"nullable"`
+	// Whether to include the resource parameter in authorization requests.
+	AuthorizationResourceEnabled bool `json:"authorization_resource_enabled" api:"nullable"`
+	// The resource parameter value to include in authorization requests. Defaults to
+	// "resource" when authorization_resource_enabled is true.
+	AuthorizationResourceParameter string   `json:"authorization_resource_parameter" api:"nullable"`
+	CodeChallengeMethodsSupported  []string `json:"code_challenge_methods_supported" api:"nullable"`
+	// Inline JSON Web Key Set (RFC 7517) used to verify the provider's tokens instead
+	// of fetching jwks_uri or discovery, for issuers Keycard can't reach, such as a
+	// local Kubernetes cluster. Mutually exclusive with jwks_uri. Keys stay trusted
+	// until removed, so add a rotated key before the issuer signs with it.
+	Jwks                 UserCredentialUserCredentialFederationProviderProtocolsOauth2Jwks `json:"jwks" api:"nullable"`
+	JwksUri              string                                                            `json:"jwks_uri" api:"nullable" format:"uri"`
+	RegistrationEndpoint string                                                            `json:"registration_endpoint" api:"nullable" format:"uri"`
+	// The query parameter name for scopes in authorization requests. Defaults to
+	// "scope". Slack v2 uses "user_scope".
+	ScopeParameter string `json:"scope_parameter" api:"nullable"`
+	// The separator character for scope values. Defaults to " " (space). Slack v2 uses
+	// ",".
+	ScopeSeparator  string   `json:"scope_separator" api:"nullable"`
+	ScopesSupported []string `json:"scopes_supported" api:"nullable"`
+	TokenEndpoint   string   `json:"token_endpoint" api:"nullable" format:"uri"`
+	// Client authentication methods supported by the token endpoint.
+	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
+	// Dot-separated path to the access token in the token response body. Defaults to
+	// "access_token". Slack v2 uses "authed_user.access_token".
+	TokenResponseAccessTokenPointer string `json:"token_response_access_token_pointer" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Issuer                            respjson.Field
+		AuthorizationEndpoint             respjson.Field
+		AuthorizationParameters           respjson.Field
+		AuthorizationResourceEnabled      respjson.Field
+		AuthorizationResourceParameter    respjson.Field
+		CodeChallengeMethodsSupported     respjson.Field
+		Jwks                              respjson.Field
+		JwksUri                           respjson.Field
+		RegistrationEndpoint              respjson.Field
+		ScopeParameter                    respjson.Field
+		ScopeSeparator                    respjson.Field
+		ScopesSupported                   respjson.Field
+		TokenEndpoint                     respjson.Field
+		TokenEndpointAuthMethodsSupported respjson.Field
+		TokenResponseAccessTokenPointer   respjson.Field
+		ExtraFields                       map[string]respjson.Field
+		raw                               string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r UserCredentialUserCredentialFederationProviderProtocolsOauth2) RawJSON() string {
+	return r.JSON.raw
+}
+func (r *UserCredentialUserCredentialFederationProviderProtocolsOauth2) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Inline JSON Web Key Set (RFC 7517) used to verify the provider's tokens instead
+// of fetching jwks_uri or discovery, for issuers Keycard can't reach, such as a
+// local Kubernetes cluster. Mutually exclusive with jwks_uri. Keys stay trusted
+// until removed, so add a rotated key before the issuer signs with it.
+type UserCredentialUserCredentialFederationProviderProtocolsOauth2Jwks struct {
+	Keys []UserCredentialUserCredentialFederationProviderProtocolsOauth2JwksKey `json:"keys" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Keys        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r UserCredentialUserCredentialFederationProviderProtocolsOauth2Jwks) RawJSON() string {
+	return r.JSON.raw
+}
+func (r *UserCredentialUserCredentialFederationProviderProtocolsOauth2Jwks) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A public JSON Web Key (RFC 7517). Members beyond those listed, such as n and e,
+// or crv, x and y, are kept as given. Private key material is rejected.
+type UserCredentialUserCredentialFederationProviderProtocolsOauth2JwksKey struct {
+	// Key ID, unique within the set.
+	Kid string `json:"kid" api:"required"`
+	// Key type: "RSA", or "EC" on P-256, P-384 or P-521.
+	Kty string `json:"kty" api:"required"`
+	// Algorithm the key verifies: RS256 for RSA, ES256, ES384 or ES512 for EC on the
+	// matching curve.
+	Alg string `json:"alg"`
+	// Public key use. Must be "sig" when set.
+	Use         string         `json:"use"`
+	ExtraFields map[string]any `json:"" api:"extrafields"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Kid         respjson.Field
+		Kty         respjson.Field
+		Alg         respjson.Field
+		Use         respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r UserCredentialUserCredentialFederationProviderProtocolsOauth2JwksKey) RawJSON() string {
+	return r.JSON.raw
+}
+func (r *UserCredentialUserCredentialFederationProviderProtocolsOauth2JwksKey) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// OpenID Connect protocol configuration
+type UserCredentialUserCredentialFederationProviderProtocolsOpenid struct {
+	// Additional OIDC scopes to request from this provider during authentication (e.g.
+	// "groups"). Merged with the default scopes (openid, profile, email).
+	Scopes []string `json:"scopes" api:"nullable"`
+	// When true, logging out of the zone propagates the logout to this provider's
+	// end_session_endpoint (RP-initiated logout). Defaults to false.
+	SingleLogoutEnabled bool `json:"single_logout_enabled" api:"nullable"`
+	// Name of a top-level string claim in this provider's ID Token to use as the user
+	// identifier on user creation. When not set, the user's Keycard ID is used.
+	UserIdentifierClaim string `json:"user_identifier_claim" api:"nullable"`
+	UserinfoEndpoint    string `json:"userinfo_endpoint" api:"nullable" format:"uri"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Scopes              respjson.Field
+		SingleLogoutEnabled respjson.Field
+		UserIdentifierClaim respjson.Field
+		UserinfoEndpoint    respjson.Field
+		ExtraFields         map[string]respjson.Field
+		raw                 string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r UserCredentialUserCredentialFederationProviderProtocolsOpenid) RawJSON() string {
+	return r.JSON.raw
+}
+func (r *UserCredentialUserCredentialFederationProviderProtocolsOpenid) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -511,8 +773,10 @@ type ZoneUserGetParamsExpandUnion struct {
 type ZoneUserGetParamsExpandString string
 
 const (
-	ZoneUserGetParamsExpandStringRoleAssignments ZoneUserGetParamsExpandString = "role-assignments"
-	ZoneUserGetParamsExpandStringGroups          ZoneUserGetParamsExpandString = "groups"
+	ZoneUserGetParamsExpandStringRoleAssignments     ZoneUserGetParamsExpandString = "role-assignments"
+	ZoneUserGetParamsExpandStringGroups              ZoneUserGetParamsExpandString = "groups"
+	ZoneUserGetParamsExpandStringCredentials         ZoneUserGetParamsExpandString = "credentials"
+	ZoneUserGetParamsExpandStringCredentialsProvider ZoneUserGetParamsExpandString = "credentials.provider"
 )
 
 // Selects which grants `expand[]=role-assignments` returns, tagging each with
@@ -580,9 +844,22 @@ type ZoneUserListParams struct {
 	FilterIdentifier ZoneUserListParamsFilterIdentifierUnion `query:"filter[identifier],omitzero" json:"-"`
 	// Filter by exact `issuer`. Repeatable; OR'd across values.
 	FilterIssuer ZoneUserListParamsFilterIssuerUnion `query:"filter[issuer],omitzero" json:"-"`
-	// Restrict to users directly granted this role (by role identifier). Repeatable,
-	// max 100; OR'd across values. Group-inherited grants do not match.
+	// Restricts `filter[role]` and `filter[role][ne]` by grant scope: `unscoped`
+	// matches only unscoped (zone/org-wide) grants; `scoped` matches only scoped
+	// grants. Omit to match both. Requires `filter[role]` or `filter[role][ne]`.
+	//
+	// Any of "unscoped", "scoped".
+	FilterRoleScope ZoneUserListParamsFilterRoleScope `query:"filter[role_scope],omitzero" json:"-"`
+	// Restrict to users granted this role (by role identifier). Repeatable, max 100;
+	// OR'd across values. Matches direct grants by default; pass `role_source=group`
+	// or `role_source=all` to include group-inherited grants, and `filter[role_scope]`
+	// to restrict by grant scope.
 	FilterRole ZoneUserListParamsFilterRoleUnion `query:"filter[role],omitzero" json:"-"`
+	// Exclude users granted this role (by role identifier). Repeatable, max 100;
+	// excludes users matching any listed role. Uses the same `role_source` and
+	// `filter[role_scope]` rules as `filter[role]` so `filter[role]=X` and
+	// `filter[role][ne]=X` are exact complements.
+	FilterRoleNe ZoneUserListParamsFilterRoleNeUnion `query:"filter[role][ne],omitzero" json:"-"`
 	// Filter by exact `subject`. Repeatable; OR'd across values.
 	FilterSubject ZoneUserListParamsFilterSubjectUnion `query:"filter[subject],omitzero" json:"-"`
 	// Search across email and the user's `subject` (substring match)
@@ -591,9 +868,11 @@ type ZoneUserListParams struct {
 	QueryEmail ZoneUserListParamsQueryEmailUnion `query:"query[email],omitzero" json:"-"`
 	// Search by the user's `subject` (substring match)
 	QuerySubject ZoneUserListParamsQuerySubjectUnion `query:"query[subject],omitzero" json:"-"`
-	// Selects which grants `expand[]=role-assignments` returns, tagging each with
-	// `source`: `user` (direct only, the default), `group` (group-inherited only), or
-	// `all` (both direct and group-inherited). Requires `expand[]=role-assignments`.
+	// Selects which grants `expand[]=role-assignments` returns (tagging each with
+	// `source`) and which grants `filter[role]` and `filter[role][ne]` match: `user`
+	// (direct only, the default), `group` (group-inherited only), or `all` (both
+	// direct and group-inherited). Requires `expand[]=role-assignments`,
+	// `filter[role]`, or `filter[role][ne]`.
 	//
 	// Any of "user", "group", "all".
 	RoleSource ZoneUserListParamsRoleSource `query:"role_source,omitzero" json:"-"`
@@ -676,10 +955,29 @@ type ZoneUserListParamsFilterIssuerUnion struct {
 	paramUnion
 }
 
+// Restricts `filter[role]` and `filter[role][ne]` by grant scope: `unscoped`
+// matches only unscoped (zone/org-wide) grants; `scoped` matches only scoped
+// grants. Omit to match both. Requires `filter[role]` or `filter[role][ne]`.
+type ZoneUserListParamsFilterRoleScope string
+
+const (
+	ZoneUserListParamsFilterRoleScopeUnscoped ZoneUserListParamsFilterRoleScope = "unscoped"
+	ZoneUserListParamsFilterRoleScopeScoped   ZoneUserListParamsFilterRoleScope = "scoped"
+)
+
 // Only one field can be non-zero.
 //
 // Use [param.IsOmitted] to confirm if a field is set.
 type ZoneUserListParamsFilterRoleUnion struct {
+	OfString      param.Opt[string] `query:",omitzero,inline"`
+	OfStringArray []string          `query:",omitzero,inline"`
+	paramUnion
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type ZoneUserListParamsFilterRoleNeUnion struct {
 	OfString      param.Opt[string] `query:",omitzero,inline"`
 	OfStringArray []string          `query:",omitzero,inline"`
 	paramUnion
@@ -721,9 +1019,11 @@ type ZoneUserListParamsQuerySubjectUnion struct {
 	paramUnion
 }
 
-// Selects which grants `expand[]=role-assignments` returns, tagging each with
-// `source`: `user` (direct only, the default), `group` (group-inherited only), or
-// `all` (both direct and group-inherited). Requires `expand[]=role-assignments`.
+// Selects which grants `expand[]=role-assignments` returns (tagging each with
+// `source`) and which grants `filter[role]` and `filter[role][ne]` match: `user`
+// (direct only, the default), `group` (group-inherited only), or `all` (both
+// direct and group-inherited). Requires `expand[]=role-assignments`,
+// `filter[role]`, or `filter[role][ne]`.
 type ZoneUserListParamsRoleSource string
 
 const (

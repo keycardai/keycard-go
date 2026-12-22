@@ -142,9 +142,10 @@ func (r *ZonePolicyBindingService) GetMetrics(ctx context.Context, bindingID str
 	return res, err
 }
 
-// Upserts a binding for a slot identified by (scope_type, scope_target_id, mode).
-// If a binding already exists for the slot, it is replaced. The binding ID is
-// stable per slot and survives replacements.
+// Upserts a shadow binding for a slot identified by (scope_type, scope_target_id,
+// mode). If a binding already exists for the slot, it is replaced. The binding ID
+// is stable per slot and survives replacements. To replace the active binding,
+// activate a policy set version through the policy-sets API.
 func (r *ZonePolicyBindingService) Set(ctx context.Context, zoneID string, params ZonePolicyBindingSetParams, opts ...option.RequestOption) (res *PolicySetBinding, err error) {
 	if !param.IsOmitted(params.XAPIVersion) {
 		opts = append(opts, option.WithHeader("X-API-Version", fmt.Sprintf("%v", params.XAPIVersion.Value)))
