@@ -28,7 +28,8 @@ import (
 // the [NewZoneUserService] method instead.
 type ZoneUserService struct {
 	Options []option.RequestOption
-	Roles   ZoneUserRoleService
+	// Manage role assignments for users in a zone.
+	Roles ZoneUserRoleService
 }
 
 // NewZoneUserService generates a new service that applies the given options to

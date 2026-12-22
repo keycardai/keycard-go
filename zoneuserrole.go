@@ -20,6 +20,8 @@ import (
 	"github.com/keycardai/keycard-go/packages/respjson"
 )
 
+// Manage role assignments for users in a zone.
+//
 // ZoneUserRoleService contains methods and other services that help with
 // interacting with the keycard-api API.
 //
