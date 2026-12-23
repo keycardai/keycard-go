@@ -499,7 +499,7 @@ type ZoneApplicationCredentialListResponse struct {
 	//
 	// Deprecated: deprecated
 	PageInfo PageInfoPagination `json:"page_info" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneApplicationCredentialListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -517,14 +517,14 @@ func (r *ZoneApplicationCredentialListResponse) UnmarshalJSON(data []byte) error
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneApplicationCredentialListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -598,8 +598,10 @@ type ZoneApplicationCredentialNewParamsBodyApplicationCredentialCreateToken stru
 	// accepted without checking application-specific claims. A version 2 credential
 	// must set subject or authentication_condition.
 	Subject param.Opt[string] `json:"subject,omitzero"`
-	// Credential behavior version. Immutable. Defaults to 1 when omitted. A version 2
-	// credential's identifier is its ID, which the workload sends as client_id.
+	// Credential behavior version. Immutable. Version 1 is deprecated, as is omitting
+	// this field, which defaults to version 1. Explicitly set version to 2 for new
+	// credentials. A version 2 credential's identifier is its ID, which the workload
+	// sends as client_id.
 	//
 	// Any of 1, 2.
 	Version int64 `json:"version,omitzero"`

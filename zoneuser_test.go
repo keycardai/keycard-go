@@ -32,10 +32,8 @@ func TestZoneUserGetWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"id",
 		keycard.ZoneUserGetParams{
-			ZoneID: "zoneId",
-			Expand: keycard.ZoneUserGetParamsExpandUnion{
-				OfZoneUserGetsExpandString: keycard.String("role-assignments"),
-			},
+			ZoneID:     "zoneId",
+			Expand:     []string{"role-assignments"},
 			RoleSource: keycard.ZoneUserGetParamsRoleSourceUser,
 		},
 	)
@@ -100,45 +98,25 @@ func TestZoneUserListWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"zoneId",
 		keycard.ZoneUserListParams{
-			After:  keycard.String("x"),
-			Before: keycard.String("x"),
-			Expand: keycard.ZoneUserListParamsExpandUnion{
-				OfZoneUserListsExpandString: keycard.String("total_count"),
-			},
-			FilterEmail: keycard.ZoneUserListParamsFilterEmailUnion{
-				OfString: keycard.String("dev@stainless.com"),
-			},
-			FilterExternal: keycard.Bool(true),
-			FilterGroups: keycard.ZoneUserListParamsFilterGroupsUnion{
-				OfString: keycard.String("string"),
-			},
-			FilterID: keycard.ZoneUserListParamsFilterIDUnion{
-				OfString: keycard.String("string"),
-			},
-			FilterIdentifier: keycard.ZoneUserListParamsFilterIdentifierUnion{
-				OfString: keycard.String("string"),
-			},
-			FilterIssuer: keycard.ZoneUserListParamsFilterIssuerUnion{
-				OfString: keycard.String("string"),
-			},
-			FilterRole: keycard.ZoneUserListParamsFilterRoleUnion{
-				OfString: keycard.String("string"),
-			},
-			FilterSubject: keycard.ZoneUserListParamsFilterSubjectUnion{
-				OfString: keycard.String("string"),
-			},
-			Limit: keycard.Int(1),
-			Query: keycard.ZoneUserListParamsQueryUnion{
-				OfString: keycard.String("x"),
-			},
-			QueryEmail: keycard.ZoneUserListParamsQueryEmailUnion{
-				OfString: keycard.String("x"),
-			},
-			QuerySubject: keycard.ZoneUserListParamsQuerySubjectUnion{
-				OfString: keycard.String("x"),
-			},
-			RoleSource: keycard.ZoneUserListParamsRoleSourceUser,
-			Sort:       keycard.String("-authenticated_at,\t\r\r \tauthenticated_at,\n\f\t\f\ncreated_at"),
+			After:            keycard.String("after"),
+			Before:           keycard.String("before"),
+			Expand:           []string{"total_count"},
+			FilterEmail:      []string{"dev@stainless.com"},
+			FilterExternal:   keycard.Bool(true),
+			FilterGroups:     []string{"string"},
+			FilterID:         []string{"string"},
+			FilterIdentifier: []string{"string"},
+			FilterIssuer:     []string{"string"},
+			FilterRoleScope:  keycard.ZoneUserListParamsFilterRoleScopeUnscoped,
+			FilterRole:       []string{"string"},
+			FilterRoleNe:     []string{"string"},
+			FilterSubject:    []string{"string"},
+			Limit:            keycard.Int(1),
+			Query:            []string{"x"},
+			QueryEmail:       []string{"x"},
+			QuerySubject:     []string{"x"},
+			RoleSource:       keycard.ZoneUserListParamsRoleSourceUser,
+			Sort:             keycard.String("-authenticated_at,\t\r\r \tauthenticated_at,\n\f\t\f\ncreated_at"),
 		},
 	)
 	if err != nil {
