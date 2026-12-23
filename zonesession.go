@@ -55,7 +55,9 @@ func (r *ZoneSessionService) Get(ctx context.Context, id string, query ZoneSessi
 	return res, err
 }
 
-// Revokes an active session
+// Revokes the target and its federated descendants if their stored status is
+// active, even after effective expiry. Other stored-active descendants are revoked
+// if live or marked expired if not.
 func (r *ZoneSessionService) Update(ctx context.Context, id string, params ZoneSessionUpdateParams, opts ...option.RequestOption) (res *SessionUnion, err error) {
 	opts = slices.Concat(r.Options, opts)
 	if params.ZoneID == "" {
@@ -86,9 +88,10 @@ func (r *ZoneSessionService) List(ctx context.Context, zoneID string, query Zone
 	return res, err
 }
 
-// Revokes a session and all its child sessions, including nested descendants,
-// without deleting their stored records. Revoking an already-revoked session is
-// idempotent and returns 204 No Content.
+// Revokes the target and its federated descendants if their stored status is
+// active, even after effective expiry. Other stored-active descendants are revoked
+// if live or marked expired if not. Returns 204 even if the target was already
+// revoked or marked expired.
 func (r *ZoneSessionService) Delete(ctx context.Context, id string, body ZoneSessionDeleteParams, opts ...option.RequestOption) (err error) {
 	opts = slices.Concat(r.Options, opts)
 	opts = append([]option.RequestOption{option.WithHeader("Accept", "*/*")}, opts...)
@@ -417,7 +420,7 @@ func (r *SessionApplicationSessionTypeMetadata) UnmarshalJSON(data []byte) error
 
 type ZoneSessionListResponse struct {
 	Items []SessionUnion `json:"items" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneSessionListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -434,14 +437,14 @@ func (r *ZoneSessionListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneSessionListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {

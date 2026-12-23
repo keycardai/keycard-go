@@ -18,6 +18,15 @@ func ValueOf[T Constant[T]]() T {
 	return t.Default()
 }
 
+type KeycardAPIKey string   // Always "keycard-api-key"
+type KeycardPassword string // Always "keycard-password"
+
+func (c KeycardAPIKey) Default() KeycardAPIKey     { return "keycard-api-key" }
+func (c KeycardPassword) Default() KeycardPassword { return "keycard-password" }
+
+func (c KeycardAPIKey) MarshalJSON() ([]byte, error)   { return marshalString(c) }
+func (c KeycardPassword) MarshalJSON() ([]byte, error) { return marshalString(c) }
+
 type constant[T any] interface {
 	Constant[T]
 	*T

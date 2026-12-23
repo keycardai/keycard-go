@@ -20,6 +20,8 @@ import (
 	"github.com/keycardai/keycard-go/packages/respjson"
 )
 
+// Manage role assignments for users in a zone.
+//
 // ZoneUserRoleService contains methods and other services that help with
 // interacting with the keycard-api API.
 //
@@ -216,7 +218,7 @@ const (
 
 type ZoneUserRoleListResponse struct {
 	Items []RoleAssignment `json:"items" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneUserRoleListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -233,14 +235,14 @@ func (r *ZoneUserRoleListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneUserRoleListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -259,20 +261,14 @@ func (r *ZoneUserRoleListResponsePagination) UnmarshalJSON(data []byte) error {
 }
 
 type ZoneUserRoleListParams struct {
-	ZoneID string `path:"zoneId" api:"required" json:"-"`
-	// Cursor for forward pagination
-	After param.Opt[string] `query:"after,omitzero" json:"-"`
-	// Cursor for backward pagination
-	Before param.Opt[string] `query:"before,omitzero" json:"-"`
-	// `false` keeps only unscoped assignments (those applying to the zone itself, e.g.
-	// an org role); `true` keeps only scoped ones. Omit to list both.
-	FilterScoped param.Opt[bool] `query:"filter[scoped],omitzero" json:"-"`
-	// Maximum number of items to return
-	Limit  param.Opt[int64]                  `query:"limit,omitzero" json:"-"`
-	Expand ZoneUserRoleListParamsExpandUnion `query:"expand[],omitzero" json:"-"`
-	// Restrict results to assignments scoped to this target ID (e.g. a zone ID).
-	// Repeatable, max 100; values are OR'd. Unscoped assignments never match.
-	FilterScopeID ZoneUserRoleListParamsFilterScopeIDUnion `query:"filter[scope_id],omitzero" json:"-"`
+	ZoneID       string            `path:"zoneId" api:"required" json:"-"`
+	After        param.Opt[string] `query:"after,omitzero" json:"-"`
+	Before       param.Opt[string] `query:"before,omitzero" json:"-"`
+	FilterScoped param.Opt[bool]   `query:"filter[scoped],omitzero" json:"-"`
+	Limit        param.Opt[int64]  `query:"limit,omitzero" json:"-"`
+	// Any of "total_count".
+	Expand        []string `query:"expand,omitzero" json:"-"`
+	FilterScopeID []string `query:"filter[scope_id],omitzero" json:"-"`
 	paramObj
 }
 
@@ -282,32 +278,6 @@ func (r ZoneUserRoleListParams) URLQuery() (v url.Values, err error) {
 		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserRoleListParamsExpandUnion struct {
-	// Check if union is this variant with
-	// !param.IsOmitted(union.OfZoneUserRoleListsExpandString)
-	OfZoneUserRoleListsExpandString         param.Opt[string] `query:",omitzero,inline"`
-	OfZoneUserRoleListsExpandArrayItemArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-type ZoneUserRoleListParamsExpandString string
-
-const (
-	ZoneUserRoleListParamsExpandStringTotalCount ZoneUserRoleListParamsExpandString = "total_count"
-)
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserRoleListParamsFilterScopeIDUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
 }
 
 type ZoneUserRoleAssignParams struct {
@@ -328,11 +298,9 @@ func (r *ZoneUserRoleAssignParams) UnmarshalJSON(data []byte) error {
 }
 
 type ZoneUserRoleRevokeParams struct {
-	ZoneID string `path:"zoneId" api:"required" json:"-"`
-	UserID string `path:"userId" api:"required" json:"-"`
-	// Scope target of the grant to revoke. Provide together with scope_type.
-	ScopeID param.Opt[string] `query:"scope_id,omitzero" json:"-"`
-	// Scope kind of the grant to revoke. Provide together with scope_id.
+	ZoneID    string            `path:"zoneId" api:"required" json:"-"`
+	UserID    string            `path:"userId" api:"required" json:"-"`
+	ScopeID   param.Opt[string] `query:"scope_id,omitzero" json:"-"`
 	ScopeType param.Opt[string] `query:"scope_type,omitzero" json:"-"`
 	paramObj
 }

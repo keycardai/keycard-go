@@ -193,7 +193,7 @@ const (
 
 type ZoneDelegatedGrantListResponse struct {
 	Items []Grant `json:"items" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneDelegatedGrantListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -210,14 +210,14 @@ func (r *ZoneDelegatedGrantListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneDelegatedGrantListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -270,7 +270,10 @@ type ZoneDelegatedGrantListParams struct {
 	Limit param.Opt[int64] `query:"limit,omitzero" json:"-"`
 	// Filter by resource ID
 	ResourceID param.Opt[string] `query:"resource_id,omitzero" json:"-"`
-	// Comma-separated sort fields. Prefix with - for descending. Allowed: created_at
+	// Comma-separated sort fields. Prefix with - for descending. Allowed: created_at,
+	// status. Defaults to -created_at. status sorts active, expired, then revoked
+	// (-status reverses this order). Use status,-created_at to group active grants
+	// first with newest first within each status.
 	Sort param.Opt[string] `query:"sort,omitzero" json:"-"`
 	// Filter by user ID
 	UserID param.Opt[string] `query:"user_id,omitzero" json:"-"`
