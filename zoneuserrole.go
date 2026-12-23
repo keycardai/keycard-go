@@ -13,13 +13,14 @@ import (
 
 	"github.com/keycardai/keycard-go/internal/apijson"
 	"github.com/keycardai/keycard-go/internal/apiquery"
-	shimjson "github.com/keycardai/keycard-go/internal/encoding/json"
 	"github.com/keycardai/keycard-go/internal/requestconfig"
 	"github.com/keycardai/keycard-go/option"
 	"github.com/keycardai/keycard-go/packages/param"
 	"github.com/keycardai/keycard-go/packages/respjson"
 )
 
+// Manage role assignments for users in a zone.
+//
 // ZoneUserRoleService contains methods and other services that help with
 // interacting with the keycard-api API.
 //
@@ -66,7 +67,7 @@ func (r *ZoneUserRoleService) List(ctx context.Context, userID string, params Zo
 // optional (scope_type, scope_id) pair scopes the grant; only platform roles on
 // the org zone may carry a scope, and a `zone` scope must reference a different
 // zone in the same organization.
-func (r *ZoneUserRoleService) Assign(ctx context.Context, userID string, params ZoneUserRoleAssignParams, opts ...option.RequestOption) (res *RoleAssignment, err error) {
+func (r *ZoneUserRoleService) Assign(ctx context.Context, userID string, params ZoneUserRoleAssignParams, opts ...option.RequestOption) (res *ZoneUserRoleAssignResponse, err error) {
 	opts = slices.Concat(r.Options, opts)
 	if params.ZoneID == "" {
 		err = errors.New("missing required zoneId parameter")
@@ -215,8 +216,8 @@ const (
 )
 
 type ZoneUserRoleListResponse struct {
-	Items []RoleAssignment `json:"items" api:"required"`
-	// Cursor-based pagination metadata
+	Items []ZoneUserRoleListResponseItem `json:"items" api:"required"`
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneUserRoleListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -233,14 +234,55 @@ func (r *ZoneUserRoleListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+type ZoneUserRoleListResponseItem struct {
+	ID            string    `json:"id" api:"required"`
+	CreatedAt     time.Time `json:"created_at" api:"required" format:"date-time"`
+	PrincipalID   string    `json:"principal_id" api:"required"`
+	PrincipalType string    `json:"principal_type" api:"required"`
+	RoleID        string    `json:"role_id" api:"required"`
+	// Role identifier: a lowercase slug (letters and digits separated by single
+	// hyphens or underscores), unique per owner type within a zone. Role identifiers
+	// surface in policy evaluation, so the slug restriction keeps them unambiguous in
+	// policy text.
+	RoleIdentifier string `json:"role_identifier" api:"required"`
+	// Any of "platform", "customer".
+	RoleOwnerType string    `json:"role_owner_type" api:"required"`
+	UpdatedAt     time.Time `json:"updated_at" api:"required" format:"date-time"`
+	ZoneID        string    `json:"zone_id" api:"required"`
+	ScopeID       string    `json:"scope_id" api:"nullable"`
+	ScopeType     string    `json:"scope_type" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID             respjson.Field
+		CreatedAt      respjson.Field
+		PrincipalID    respjson.Field
+		PrincipalType  respjson.Field
+		RoleID         respjson.Field
+		RoleIdentifier respjson.Field
+		RoleOwnerType  respjson.Field
+		UpdatedAt      respjson.Field
+		ZoneID         respjson.Field
+		ScopeID        respjson.Field
+		ScopeType      respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ZoneUserRoleListResponseItem) RawJSON() string { return r.JSON.raw }
+func (r *ZoneUserRoleListResponseItem) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneUserRoleListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -258,21 +300,63 @@ func (r *ZoneUserRoleListResponsePagination) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type ZoneUserRoleAssignResponse struct {
+	ID            string    `json:"id" api:"required"`
+	CreatedAt     time.Time `json:"created_at" api:"required" format:"date-time"`
+	PrincipalID   string    `json:"principal_id" api:"required"`
+	PrincipalType string    `json:"principal_type" api:"required"`
+	RoleID        string    `json:"role_id" api:"required"`
+	// Role identifier: a lowercase slug (letters and digits separated by single
+	// hyphens or underscores), unique per owner type within a zone. Role identifiers
+	// surface in policy evaluation, so the slug restriction keeps them unambiguous in
+	// policy text.
+	RoleIdentifier string `json:"role_identifier" api:"required"`
+	// Any of "platform", "customer".
+	RoleOwnerType ZoneUserRoleAssignResponseRoleOwnerType `json:"role_owner_type" api:"required"`
+	UpdatedAt     time.Time                               `json:"updated_at" api:"required" format:"date-time"`
+	ZoneID        string                                  `json:"zone_id" api:"required"`
+	ScopeID       string                                  `json:"scope_id" api:"nullable"`
+	ScopeType     string                                  `json:"scope_type" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID             respjson.Field
+		CreatedAt      respjson.Field
+		PrincipalID    respjson.Field
+		PrincipalType  respjson.Field
+		RoleID         respjson.Field
+		RoleIdentifier respjson.Field
+		RoleOwnerType  respjson.Field
+		UpdatedAt      respjson.Field
+		ZoneID         respjson.Field
+		ScopeID        respjson.Field
+		ScopeType      respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ZoneUserRoleAssignResponse) RawJSON() string { return r.JSON.raw }
+func (r *ZoneUserRoleAssignResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type ZoneUserRoleAssignResponseRoleOwnerType string
+
+const (
+	ZoneUserRoleAssignResponseRoleOwnerTypePlatform ZoneUserRoleAssignResponseRoleOwnerType = "platform"
+	ZoneUserRoleAssignResponseRoleOwnerTypeCustomer ZoneUserRoleAssignResponseRoleOwnerType = "customer"
+)
+
 type ZoneUserRoleListParams struct {
-	ZoneID string `path:"zoneId" api:"required" json:"-"`
-	// Cursor for forward pagination
-	After param.Opt[string] `query:"after,omitzero" json:"-"`
-	// Cursor for backward pagination
-	Before param.Opt[string] `query:"before,omitzero" json:"-"`
-	// `false` keeps only unscoped assignments (those applying to the zone itself, e.g.
-	// an org role); `true` keeps only scoped ones. Omit to list both.
-	FilterScoped param.Opt[bool] `query:"filter[scoped],omitzero" json:"-"`
-	// Maximum number of items to return
-	Limit  param.Opt[int64]                  `query:"limit,omitzero" json:"-"`
-	Expand ZoneUserRoleListParamsExpandUnion `query:"expand[],omitzero" json:"-"`
-	// Restrict results to assignments scoped to this target ID (e.g. a zone ID).
-	// Repeatable, max 100; values are OR'd. Unscoped assignments never match.
-	FilterScopeID ZoneUserRoleListParamsFilterScopeIDUnion `query:"filter[scope_id],omitzero" json:"-"`
+	ZoneID       string            `path:"zoneId" api:"required" json:"-"`
+	After        param.Opt[string] `query:"after,omitzero" json:"-"`
+	Before       param.Opt[string] `query:"before,omitzero" json:"-"`
+	FilterScoped param.Opt[bool]   `query:"filter[scoped],omitzero" json:"-"`
+	Limit        param.Opt[int64]  `query:"limit,omitzero" json:"-"`
+	// Any of "total_count".
+	Expand        []string `query:"expand,omitzero" json:"-"`
+	FilterScopeID []string `query:"filter[scope_id],omitzero" json:"-"`
 	paramObj
 }
 
@@ -284,55 +368,40 @@ func (r ZoneUserRoleListParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserRoleListParamsExpandUnion struct {
-	// Check if union is this variant with
-	// !param.IsOmitted(union.OfZoneUserRoleListsExpandString)
-	OfZoneUserRoleListsExpandString         param.Opt[string] `query:",omitzero,inline"`
-	OfZoneUserRoleListsExpandArrayItemArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-type ZoneUserRoleListParamsExpandString string
-
-const (
-	ZoneUserRoleListParamsExpandStringTotalCount ZoneUserRoleListParamsExpandString = "total_count"
-)
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserRoleListParamsFilterScopeIDUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
 type ZoneUserRoleAssignParams struct {
-	ZoneID string `path:"zoneId" api:"required" json:"-"`
-	// Schema for assigning a role to a principal. Provide exactly one of role_id or
-	// role_identifier. When role_identifier is used, owner_type is required to
-	// disambiguate roles that share an identifier across owner types; owner_type must
-	// be omitted when role_id is used.
-	RoleAssignmentCreate RoleAssignmentCreateParam
+	ZoneID string            `path:"zoneId" api:"required" json:"-"`
+	RoleID param.Opt[string] `json:"role_id,omitzero"`
+	// Role identifier: a lowercase slug (letters and digits separated by single
+	// hyphens or underscores), unique per owner type within a zone. Role identifiers
+	// surface in policy evaluation, so the slug restriction keeps them unambiguous in
+	// policy text.
+	RoleIdentifier param.Opt[string] `json:"role_identifier,omitzero"`
+	ScopeID        param.Opt[string] `json:"scope_id,omitzero"`
+	ScopeType      param.Opt[string] `json:"scope_type,omitzero"`
+	// Any of "platform", "customer".
+	OwnerType ZoneUserRoleAssignParamsOwnerType `json:"owner_type,omitzero"`
 	paramObj
 }
 
 func (r ZoneUserRoleAssignParams) MarshalJSON() (data []byte, err error) {
-	return shimjson.Marshal(r.RoleAssignmentCreate)
+	type shadow ZoneUserRoleAssignParams
+	return param.MarshalObject(r, (*shadow)(&r))
 }
 func (r *ZoneUserRoleAssignParams) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type ZoneUserRoleAssignParamsOwnerType string
+
+const (
+	ZoneUserRoleAssignParamsOwnerTypePlatform ZoneUserRoleAssignParamsOwnerType = "platform"
+	ZoneUserRoleAssignParamsOwnerTypeCustomer ZoneUserRoleAssignParamsOwnerType = "customer"
+)
+
 type ZoneUserRoleRevokeParams struct {
-	ZoneID string `path:"zoneId" api:"required" json:"-"`
-	UserID string `path:"userId" api:"required" json:"-"`
-	// Scope target of the grant to revoke. Provide together with scope_type.
-	ScopeID param.Opt[string] `query:"scope_id,omitzero" json:"-"`
-	// Scope kind of the grant to revoke. Provide together with scope_id.
+	ZoneID    string            `path:"zoneId" api:"required" json:"-"`
+	UserID    string            `path:"userId" api:"required" json:"-"`
+	ScopeID   param.Opt[string] `query:"scope_id,omitzero" json:"-"`
 	ScopeType param.Opt[string] `query:"scope_type,omitzero" json:"-"`
 	paramObj
 }
