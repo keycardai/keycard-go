@@ -28,7 +28,8 @@ import (
 // the [NewZoneUserService] method instead.
 type ZoneUserService struct {
 	Options []option.RequestOption
-	Roles   ZoneUserRoleService
+	// Manage role assignments for users in a zone.
+	Roles ZoneUserRoleService
 }
 
 // NewZoneUserService generates a new service that applies the given options to
@@ -44,7 +45,11 @@ func NewZoneUserService(opts ...option.RequestOption) (r ZoneUserService) {
 // Returns details of a specific user by user ID. Use `expand[]=role-assignments`
 // for the user's structured role grants and `expand[]=groups` for the user's group
 // memberships. Role grants are direct only by default, each tagged with `source`;
-// use `role_source=all` to also include group-inherited.
+// use `role_source=all` to also include group-inherited. Use
+// `expand[]=credentials` to include the user's authentication credentials without
+// inlining providers, or `expand[]=credentials.provider` to also inline the full
+// identity provider on each federation credential. Both credential expansions are
+// deprecated: use `GET /zones/{zoneId}/users/{id}/credentials` instead.
 func (r *ZoneUserService) Get(ctx context.Context, id string, params ZoneUserGetParams, opts ...option.RequestOption) (res *User, err error) {
 	opts = slices.Concat(r.Options, opts)
 	if params.ZoneID == "" {
@@ -88,22 +93,25 @@ func (r *ZoneUserService) Update(ctx context.Context, id string, params ZoneUser
 // memberships, `expand[]=credentials` to include each user's authentication
 // credentials (each with its `provider_id`), and `expand[]=credentials.provider`
 // to additionally inline the full identity provider on each federation credential.
-// Filter by exact email via `filter[email]` and by exact identifier via
+// The `credentials` and `credentials.provider` expansions are deprecated: read a
+// user's credentials from `GET /zones/{zoneId}/users/{id}/credentials`. Filter by
+// exact email via `filter[email]` and by exact identifier via
 // `filter[identifier]`; restrict to members of a group via `filter[groups]`
-// (repeatable, OR'd across values); restrict to users directly granted a role via
+// (repeatable, OR'd across values); restrict to users granted a role via
 // `filter[role]` (role identifier, repeatable up to 100, OR'd across values;
-// group-inherited grants do not match); pass `filter[external]=false` for only
-// users managed in Keycard or `filter[external]=true` for only users provisioned
-// by an external directory (omit to list both); match exactly on the user's
-// `subject` and `issuer` via `filter[subject]` and `filter[issuer]` (each
-// repeatable and OR'd across values; AND'd with each other); search via
-// `query[email]` / `query[subject]` / `query[]` (substring match, OR'd across
-// repeated values). `query[]` matches against email and the user's `subject`. Pass
-// `filter[id]` (repeatable, max 100) to restrict results to a known set of users —
-// mutually exclusive with `after`/`before` (returns 400 if combined). When
-// `filter[id]` is set, `limit` is ignored and the response contains every
-// requested user that exists in the zone, in a single page. IDs not in the zone
-// are silently omitted.
+// matches direct grants by default — pass `role_source=group` or `role_source=all`
+// for group-inherited grants, and `filter[role_scope]=unscoped|scoped` to restrict
+// by grant scope); pass `filter[external]=false` for only users managed in Keycard
+// or `filter[external]=true` for only users provisioned by an external directory
+// (omit to list both); match exactly on the user's `subject` and `issuer` via
+// `filter[subject]` and `filter[issuer]` (each repeatable and OR'd across values;
+// AND'd with each other); search via `query[email]` / `query[subject]` / `query[]`
+// (substring match, OR'd across repeated values). `query[]` matches against email
+// and the user's `subject`. Pass `filter[id]` (repeatable, max 100) to restrict
+// results to a known set of users — mutually exclusive with `after`/`before`
+// (returns 400 if combined). When `filter[id]` is set, `limit` is ignored and the
+// response contains every requested user that exists in the zone, in a single
+// page. IDs not in the zone are silently omitted.
 func (r *ZoneUserService) List(ctx context.Context, zoneID string, query ZoneUserListParams, opts ...option.RequestOption) (res *ZoneUserListResponse, err error) {
 	opts = slices.Concat(r.Options, opts)
 	if zoneID == "" {
@@ -162,9 +170,13 @@ type User struct {
 	ZoneID string `json:"zone_id" api:"required"`
 	// Date when the user was last authenticated
 	AuthenticatedAt string `json:"authenticated_at"`
-	// Authentication credentials for this user, each carrying its identity provider
-	// for federation credentials. Populated only when `expand[]=credentials` is set on
-	// the listing endpoint.
+	// Deprecated: read a user's credentials from
+	// `GET /zones/{zoneId}/users/{id}/credentials` instead. Authentication credentials
+	// for this user. Returned by the list and single-user GET endpoints when
+	// `expand[]=credentials` or `expand[]=credentials.provider` is set. The latter
+	// also inlines the identity provider on federation credentials when available.
+	//
+	// Deprecated: deprecated
 	Credentials []UserCredentialUnion `json:"credentials"`
 	// Delegated-grant count for this user. Populated only when `expand[]=grant_count`
 	// is set on the listing endpoint.
@@ -435,7 +447,7 @@ func (r *UserRoleAssignmentScope) UnmarshalJSON(data []byte) error {
 
 type ZoneUserListResponse struct {
 	Items []User `json:"items" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneUserListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -452,14 +464,14 @@ func (r *ZoneUserListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneUserListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -478,12 +490,9 @@ func (r *ZoneUserListResponsePagination) UnmarshalJSON(data []byte) error {
 }
 
 type ZoneUserGetParams struct {
-	ZoneID string                       `path:"zoneId" api:"required" json:"-"`
-	Expand ZoneUserGetParamsExpandUnion `query:"expand[],omitzero" json:"-"`
-	// Selects which grants `expand[]=role-assignments` returns, tagging each with
-	// `source`: `user` (direct only, the default), `group` (group-inherited only), or
-	// `all` (both direct and group-inherited). Requires `expand[]=role-assignments`.
-	//
+	ZoneID string `path:"zoneId" api:"required" json:"-"`
+	// Any of "role-assignments", "groups", "credentials", "credentials.provider".
+	Expand []string `query:"expand,omitzero" json:"-"`
 	// Any of "user", "group", "all".
 	RoleSource ZoneUserGetParamsRoleSource `query:"role_source,omitzero" json:"-"`
 	paramObj
@@ -497,27 +506,6 @@ func (r ZoneUserGetParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserGetParamsExpandUnion struct {
-	// Check if union is this variant with
-	// !param.IsOmitted(union.OfZoneUserGetsExpandString)
-	OfZoneUserGetsExpandString         param.Opt[string] `query:",omitzero,inline"`
-	OfZoneUserGetsExpandArrayItemArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-type ZoneUserGetParamsExpandString string
-
-const (
-	ZoneUserGetParamsExpandStringRoleAssignments ZoneUserGetParamsExpandString = "role-assignments"
-	ZoneUserGetParamsExpandStringGroups          ZoneUserGetParamsExpandString = "groups"
-)
-
-// Selects which grants `expand[]=role-assignments` returns, tagging each with
-// `source`: `user` (direct only, the default), `group` (group-inherited only), or
-// `all` (both direct and group-inherited). Requires `expand[]=role-assignments`.
 type ZoneUserGetParamsRoleSource string
 
 const (
@@ -556,45 +544,27 @@ const (
 )
 
 type ZoneUserListParams struct {
-	// Cursor for forward pagination
-	After param.Opt[string] `query:"after,omitzero" json:"-"`
-	// Cursor for backward pagination
-	Before param.Opt[string] `query:"before,omitzero" json:"-"`
-	// Filter by source: `false` for users managed in Keycard, `true` for users
-	// provisioned by an external directory. Omit to list both.
-	FilterExternal param.Opt[bool] `query:"filter[external],omitzero" json:"-"`
-	// Maximum number of items to return
-	Limit param.Opt[int64] `query:"limit,omitzero" json:"-"`
-	// Comma-separated sort fields. Prefix with - for descending. Allowed: created_at,
-	// email, authenticated_at
-	Sort   param.Opt[string]             `query:"sort,omitzero" json:"-"`
-	Expand ZoneUserListParamsExpandUnion `query:"expand[],omitzero" json:"-"`
-	// Filter by exact email address
-	FilterEmail ZoneUserListParamsFilterEmailUnion `query:"filter[email],omitzero" format:"email" json:"-"`
-	// Restrict to members of this group (by group ID). Repeatable; OR'd across values.
-	FilterGroups ZoneUserListParamsFilterGroupsUnion `query:"filter[groups],omitzero" json:"-"`
-	// Restrict results to users with this publicId. Repeatable, max 100. Mutually
-	// exclusive with after/before.
-	FilterID ZoneUserListParamsFilterIDUnion `query:"filter[id],omitzero" json:"-"`
-	// Filter by exact user identifier
-	FilterIdentifier ZoneUserListParamsFilterIdentifierUnion `query:"filter[identifier],omitzero" json:"-"`
-	// Filter by exact `issuer`. Repeatable; OR'd across values.
-	FilterIssuer ZoneUserListParamsFilterIssuerUnion `query:"filter[issuer],omitzero" json:"-"`
-	// Restrict to users directly granted this role (by role identifier). Repeatable,
-	// max 100; OR'd across values. Group-inherited grants do not match.
-	FilterRole ZoneUserListParamsFilterRoleUnion `query:"filter[role],omitzero" json:"-"`
-	// Filter by exact `subject`. Repeatable; OR'd across values.
-	FilterSubject ZoneUserListParamsFilterSubjectUnion `query:"filter[subject],omitzero" json:"-"`
-	// Search across email and the user's `subject` (substring match)
-	Query ZoneUserListParamsQueryUnion `query:"query[],omitzero" json:"-"`
-	// Search by email (substring match)
-	QueryEmail ZoneUserListParamsQueryEmailUnion `query:"query[email],omitzero" json:"-"`
-	// Search by the user's `subject` (substring match)
-	QuerySubject ZoneUserListParamsQuerySubjectUnion `query:"query[subject],omitzero" json:"-"`
-	// Selects which grants `expand[]=role-assignments` returns, tagging each with
-	// `source`: `user` (direct only, the default), `group` (group-inherited only), or
-	// `all` (both direct and group-inherited). Requires `expand[]=role-assignments`.
-	//
+	After          param.Opt[string] `query:"after,omitzero" json:"-"`
+	Before         param.Opt[string] `query:"before,omitzero" json:"-"`
+	FilterExternal param.Opt[bool]   `query:"filter[external],omitzero" json:"-"`
+	Limit          param.Opt[int64]  `query:"limit,omitzero" json:"-"`
+	Sort           param.Opt[string] `query:"sort,omitzero" json:"-"`
+	// Any of "total_count", "session_count", "grant_count", "role-assignments",
+	// "groups", "credentials", "credentials.provider".
+	Expand           []string `query:"expand,omitzero" json:"-"`
+	FilterEmail      []string `query:"filter[email],omitzero" format:"email" json:"-"`
+	FilterGroups     []string `query:"filter[groups],omitzero" json:"-"`
+	FilterID         []string `query:"filter[id],omitzero" json:"-"`
+	FilterIdentifier []string `query:"filter[identifier],omitzero" json:"-"`
+	FilterIssuer     []string `query:"filter[issuer],omitzero" json:"-"`
+	// Any of "unscoped", "scoped".
+	FilterRoleScope ZoneUserListParamsFilterRoleScope `query:"filter[role_scope],omitzero" json:"-"`
+	FilterRole      []string                          `query:"filter[role],omitzero" json:"-"`
+	FilterRoleNe    []string                          `query:"filter[role][ne],omitzero" json:"-"`
+	FilterSubject   []string                          `query:"filter[subject],omitzero" json:"-"`
+	Query           []string                          `query:"query,omitzero" json:"-"`
+	QueryEmail      []string                          `query:"query[email],omitzero" json:"-"`
+	QuerySubject    []string                          `query:"query[subject],omitzero" json:"-"`
 	// Any of "user", "group", "all".
 	RoleSource ZoneUserListParamsRoleSource `query:"role_source,omitzero" json:"-"`
 	paramObj
@@ -608,122 +578,13 @@ func (r ZoneUserListParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsExpandUnion struct {
-	// Check if union is this variant with
-	// !param.IsOmitted(union.OfZoneUserListsExpandString)
-	OfZoneUserListsExpandString         param.Opt[string] `query:",omitzero,inline"`
-	OfZoneUserListsExpandArrayItemArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-type ZoneUserListParamsExpandString string
+type ZoneUserListParamsFilterRoleScope string
 
 const (
-	ZoneUserListParamsExpandStringTotalCount          ZoneUserListParamsExpandString = "total_count"
-	ZoneUserListParamsExpandStringSessionCount        ZoneUserListParamsExpandString = "session_count"
-	ZoneUserListParamsExpandStringGrantCount          ZoneUserListParamsExpandString = "grant_count"
-	ZoneUserListParamsExpandStringRoleAssignments     ZoneUserListParamsExpandString = "role-assignments"
-	ZoneUserListParamsExpandStringGroups              ZoneUserListParamsExpandString = "groups"
-	ZoneUserListParamsExpandStringCredentials         ZoneUserListParamsExpandString = "credentials"
-	ZoneUserListParamsExpandStringCredentialsProvider ZoneUserListParamsExpandString = "credentials.provider"
+	ZoneUserListParamsFilterRoleScopeUnscoped ZoneUserListParamsFilterRoleScope = "unscoped"
+	ZoneUserListParamsFilterRoleScopeScoped   ZoneUserListParamsFilterRoleScope = "scoped"
 )
 
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsFilterEmailUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsFilterGroupsUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsFilterIDUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsFilterIdentifierUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsFilterIssuerUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsFilterRoleUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsFilterSubjectUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsQueryUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsQueryEmailUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneUserListParamsQuerySubjectUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Selects which grants `expand[]=role-assignments` returns, tagging each with
-// `source`: `user` (direct only, the default), `group` (group-inherited only), or
-// `all` (both direct and group-inherited). Requires `expand[]=role-assignments`.
 type ZoneUserListParamsRoleSource string
 
 const (

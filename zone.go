@@ -445,7 +445,7 @@ type ZoneListResponse struct {
 	//
 	// Deprecated: deprecated
 	PageInfo PageInfoPagination `json:"page_info" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -463,14 +463,14 @@ func (r *ZoneListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -540,7 +540,7 @@ type ZoneNewParamsProtocolsOauth2 struct {
 	DcrEnabled param.Opt[bool] `json:"dcr_enabled,omitzero"`
 	// Whether PKCE is required for authorization code flows
 	PkceRequired param.Opt[bool] `json:"pkce_required,omitzero"`
-	// Maximum age of a regular session. Range: 1 hour to 1 year. Default: 90 days.
+	// Maximum age of a regular session. Range: 1 hour to 1 year. Default: 24 hours.
 	SessionMaxLifetimeSeconds param.Opt[int64] `json:"session_max_lifetime_seconds,omitzero"`
 	// Client ID Metadata Document auto-provisioning configuration
 	Cimd ZoneNewParamsProtocolsOauth2Cimd `json:"cimd,omitzero"`
@@ -690,7 +690,7 @@ type ZoneUpdateParamsProtocolsOauth2 struct {
 	DcrEnabled param.Opt[bool] `json:"dcr_enabled,omitzero"`
 	// Whether PKCE is required for authorization code flows
 	PkceRequired param.Opt[bool] `json:"pkce_required,omitzero"`
-	// Maximum age of a regular session. Range: 1 hour to 1 year. Default: 90 days.
+	// Maximum age of a regular session. Range: 1 hour to 1 year. Default: 24 hours.
 	SessionMaxLifetimeSeconds param.Opt[int64] `json:"session_max_lifetime_seconds,omitzero"`
 	// Client ID Metadata Document auto-provisioning configuration
 	Cimd ZoneUpdateParamsProtocolsOauth2Cimd `json:"cimd,omitzero"`

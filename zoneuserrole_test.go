@@ -32,17 +32,13 @@ func TestZoneUserRoleListWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"userId",
 		keycard.ZoneUserRoleListParams{
-			ZoneID: "zoneId",
-			After:  keycard.String("x"),
-			Before: keycard.String("x"),
-			Expand: keycard.ZoneUserRoleListParamsExpandUnion{
-				OfZoneUserRoleListsExpandString: keycard.String("total_count"),
-			},
-			FilterScopeID: keycard.ZoneUserRoleListParamsFilterScopeIDUnion{
-				OfString: keycard.String("string"),
-			},
-			FilterScoped: keycard.Bool(true),
-			Limit:        keycard.Int(1),
+			ZoneID:        "zoneId",
+			After:         keycard.String("x"),
+			Before:        keycard.String("x"),
+			Expand:        []string{"total_count"},
+			FilterScopeID: []string{"string"},
+			FilterScoped:  keycard.Bool(true),
+			Limit:         keycard.Int(1),
 		},
 	)
 	if err != nil {
