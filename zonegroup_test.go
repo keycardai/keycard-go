@@ -67,9 +67,7 @@ func TestZoneGroupGetWithOptionalParams(t *testing.T) {
 		"groupId",
 		keycard.ZoneGroupGetParams{
 			ZoneID: "zoneId",
-			Expand: keycard.ZoneGroupGetParamsExpandUnion{
-				OfZoneGroupGetsExpandString: keycard.String("member_count"),
-			},
+			Expand: []string{"member_count"},
 		},
 	)
 	if err != nil {
@@ -135,26 +133,16 @@ func TestZoneGroupListWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"zoneId",
 		keycard.ZoneGroupListParams{
-			After:  keycard.String("x"),
-			Before: keycard.String("x"),
-			Expand: keycard.ZoneGroupListParamsExpandUnion{
-				OfZoneGroupListsExpandString: keycard.String("total_count"),
-			},
-			FilterExternalIssuer: keycard.ZoneGroupListParamsFilterExternalIssuerUnion{
-				OfString: keycard.String("string"),
-			},
-			FilterExternal: keycard.Bool(true),
-			FilterID: keycard.ZoneGroupListParamsFilterIDUnion{
-				OfString: keycard.String("string"),
-			},
-			FilterIdentifier: keycard.ZoneGroupListParamsFilterIdentifierUnion{
-				OfString: keycard.String("string"),
-			},
-			Limit: keycard.Int(1),
-			Query: keycard.ZoneGroupListParamsQueryUnion{
-				OfString: keycard.String("x"),
-			},
-			Sort: keycard.String("-identifier,\t\r\r \tidentifier,\n\f\t\f\ncreated_at"),
+			After:                keycard.String("x"),
+			Before:               keycard.String("x"),
+			Expand:               []string{"total_count"},
+			FilterExternalIssuer: []string{"string"},
+			FilterExternal:       keycard.Bool(true),
+			FilterID:             []string{"string"},
+			FilterIdentifier:     []string{"string"},
+			Limit:                keycard.Int(1),
+			Query:                []string{"x"},
+			Sort:                 keycard.String("-identifier,\t\r\r \tidentifier,\n\f\t\f\ncreated_at"),
 		},
 	)
 	if err != nil {

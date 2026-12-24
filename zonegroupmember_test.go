@@ -32,19 +32,13 @@ func TestZoneGroupMemberListWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"groupId",
 		keycard.ZoneGroupMemberListParams{
-			ZoneID: "zoneId",
-			After:  keycard.String("x"),
-			Before: keycard.String("x"),
-			Expand: keycard.ZoneGroupMemberListParamsExpandUnion{
-				OfZoneGroupMemberListsExpandString: keycard.String("total_count"),
-			},
-			FilterID: keycard.ZoneGroupMemberListParamsFilterIDUnion{
-				OfString: keycard.String("string"),
-			},
-			Limit: keycard.Int(1),
-			Query: keycard.ZoneGroupMemberListParamsQueryUnion{
-				OfString: keycard.String("x"),
-			},
+			ZoneID:   "zoneId",
+			After:    keycard.String("x"),
+			Before:   keycard.String("x"),
+			Expand:   []string{"total_count"},
+			FilterID: []string{"string"},
+			Limit:    keycard.Int(1),
+			Query:    []string{"x"},
 		},
 	)
 	if err != nil {

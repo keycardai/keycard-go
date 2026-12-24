@@ -20,6 +20,9 @@ import (
 	"github.com/keycardai/keycard-go/packages/respjson"
 )
 
+// Manage groups, memberships, and group role assignments in zones and
+// organizations.
+//
 // ZoneGroupService contains methods and other services that help with interacting
 // with the keycard-api API.
 //
@@ -28,8 +31,12 @@ import (
 // the [NewZoneGroupService] method instead.
 type ZoneGroupService struct {
 	Options []option.RequestOption
+	// Manage groups, memberships, and group role assignments in zones and
+	// organizations.
 	Members ZoneGroupMemberService
-	Roles   ZoneGroupRoleService
+	// Manage groups, memberships, and group role assignments in zones and
+	// organizations.
+	Roles ZoneGroupRoleService
 }
 
 // NewZoneGroupService generates a new service that applies the given options to
@@ -235,7 +242,7 @@ func (r *GroupUpdateParam) UnmarshalJSON(data []byte) error {
 
 type ZoneGroupListResponse struct {
 	Items []Group `json:"items" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneGroupListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -252,14 +259,14 @@ func (r *ZoneGroupListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneGroupListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -292,8 +299,9 @@ func (r *ZoneGroupNewParams) UnmarshalJSON(data []byte) error {
 }
 
 type ZoneGroupGetParams struct {
-	ZoneID string                        `path:"zoneId" api:"required" json:"-"`
-	Expand ZoneGroupGetParamsExpandUnion `query:"expand[],omitzero" json:"-"`
+	ZoneID string `path:"zoneId" api:"required" json:"-"`
+	// Any of "member_count", "roles".
+	Expand []string `query:"expand,omitzero" json:"-"`
 	paramObj
 }
 
@@ -304,24 +312,6 @@ func (r ZoneGroupGetParams) URLQuery() (v url.Values, err error) {
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupGetParamsExpandUnion struct {
-	// Check if union is this variant with
-	// !param.IsOmitted(union.OfZoneGroupGetsExpandString)
-	OfZoneGroupGetsExpandString         param.Opt[string] `query:",omitzero,inline"`
-	OfZoneGroupGetsExpandArrayItemArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-type ZoneGroupGetParamsExpandString string
-
-const (
-	ZoneGroupGetParamsExpandStringMemberCount ZoneGroupGetParamsExpandString = "member_count"
-	ZoneGroupGetParamsExpandStringRoles       ZoneGroupGetParamsExpandString = "roles"
-)
 
 type ZoneGroupUpdateParams struct {
 	ZoneID string `path:"zoneId" api:"required" json:"-"`
@@ -349,19 +339,20 @@ type ZoneGroupListParams struct {
 	Limit param.Opt[int64] `query:"limit,omitzero" json:"-"`
 	// Comma-separated sort fields. Prefix with - for descending. Allowed: created_at,
 	// name, identifier
-	Sort   param.Opt[string]              `query:"sort,omitzero" json:"-"`
-	Expand ZoneGroupListParamsExpandUnion `query:"expand[],omitzero" json:"-"`
+	Sort param.Opt[string] `query:"sort,omitzero" json:"-"`
+	// Any of "total_count", "member_count", "roles".
+	Expand []string `query:"expand,omitzero" json:"-"`
 	// Filter by exact `external_issuer`: the issuer of the external directory the
 	// group was synced from. Groups managed in Keycard have no `external_issuer` and
 	// never match.
-	FilterExternalIssuer ZoneGroupListParamsFilterExternalIssuerUnion `query:"filter[external_issuer],omitzero" json:"-"`
+	FilterExternalIssuer []string `query:"filter[external_issuer],omitzero" json:"-"`
 	// Restrict results to groups with this ID. Repeatable, max 100. Mutually exclusive
 	// with after/before.
-	FilterID ZoneGroupListParamsFilterIDUnion `query:"filter[id],omitzero" json:"-"`
+	FilterID []string `query:"filter[id],omitzero" json:"-"`
 	// Filter by exact group identifier
-	FilterIdentifier ZoneGroupListParamsFilterIdentifierUnion `query:"filter[identifier],omitzero" json:"-"`
+	FilterIdentifier []string `query:"filter[identifier],omitzero" json:"-"`
 	// Search across name and identifier (substring match)
-	Query ZoneGroupListParamsQueryUnion `query:"query[],omitzero" json:"-"`
+	Query []string `query:"query,omitzero" json:"-"`
 	paramObj
 }
 
@@ -371,61 +362,6 @@ func (r ZoneGroupListParams) URLQuery() (v url.Values, err error) {
 		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupListParamsExpandUnion struct {
-	// Check if union is this variant with
-	// !param.IsOmitted(union.OfZoneGroupListsExpandString)
-	OfZoneGroupListsExpandString         param.Opt[string] `query:",omitzero,inline"`
-	OfZoneGroupListsExpandArrayItemArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-type ZoneGroupListParamsExpandString string
-
-const (
-	ZoneGroupListParamsExpandStringTotalCount  ZoneGroupListParamsExpandString = "total_count"
-	ZoneGroupListParamsExpandStringMemberCount ZoneGroupListParamsExpandString = "member_count"
-	ZoneGroupListParamsExpandStringRoles       ZoneGroupListParamsExpandString = "roles"
-)
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupListParamsFilterExternalIssuerUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupListParamsFilterIDUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupListParamsFilterIdentifierUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupListParamsQueryUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
 }
 
 type ZoneGroupDeleteParams struct {

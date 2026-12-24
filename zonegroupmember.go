@@ -20,6 +20,9 @@ import (
 	"github.com/keycardai/keycard-go/packages/respjson"
 )
 
+// Manage groups, memberships, and group role assignments in zones and
+// organizations.
+//
 // ZoneGroupMemberService contains methods and other services that help with
 // interacting with the keycard-api API.
 //
@@ -146,7 +149,7 @@ func (r *GroupMemberCreateParam) UnmarshalJSON(data []byte) error {
 
 type ZoneGroupMemberListResponse struct {
 	Items []GroupMember `json:"items" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneGroupMemberListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -163,14 +166,14 @@ func (r *ZoneGroupMemberListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneGroupMemberListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -195,13 +198,13 @@ type ZoneGroupMemberListParams struct {
 	// Cursor for backward pagination
 	Before param.Opt[string] `query:"before,omitzero" json:"-"`
 	// Maximum number of items to return
-	Limit  param.Opt[int64]                     `query:"limit,omitzero" json:"-"`
-	Expand ZoneGroupMemberListParamsExpandUnion `query:"expand[],omitzero" json:"-"`
-	// Restrict results to the member with this user ID. Repeatable, max 100. Mutually
-	// exclusive with after/before.
-	FilterID ZoneGroupMemberListParamsFilterIDUnion `query:"filter[id],omitzero" json:"-"`
+	Limit param.Opt[int64] `query:"limit,omitzero" json:"-"`
+	// Any of "total_count", "user".
+	Expand []string `query:"expand,omitzero" json:"-"`
+	// Filter by up to 100 user IDs, without cursors.
+	FilterID []string `query:"filter[id],omitzero" json:"-"`
 	// Search members by their user's email or `subject` (substring match)
-	Query ZoneGroupMemberListParamsQueryUnion `query:"query[],omitzero" json:"-"`
+	Query []string `query:"query,omitzero" json:"-"`
 	paramObj
 }
 
@@ -212,42 +215,6 @@ func (r ZoneGroupMemberListParams) URLQuery() (v url.Values, err error) {
 		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupMemberListParamsExpandUnion struct {
-	// Check if union is this variant with
-	// !param.IsOmitted(union.OfZoneGroupMemberListsExpandString)
-	OfZoneGroupMemberListsExpandString         param.Opt[string] `query:",omitzero,inline"`
-	OfZoneGroupMemberListsExpandArrayItemArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-type ZoneGroupMemberListParamsExpandString string
-
-const (
-	ZoneGroupMemberListParamsExpandStringTotalCount ZoneGroupMemberListParamsExpandString = "total_count"
-	ZoneGroupMemberListParamsExpandStringUser       ZoneGroupMemberListParamsExpandString = "user"
-)
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupMemberListParamsFilterIDUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupMemberListParamsQueryUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
 }
 
 type ZoneGroupMemberAddParams struct {

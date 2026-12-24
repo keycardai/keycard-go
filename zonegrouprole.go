@@ -19,6 +19,9 @@ import (
 	"github.com/keycardai/keycard-go/packages/respjson"
 )
 
+// Manage groups, memberships, and group role assignments in zones and
+// organizations.
+//
 // ZoneGroupRoleService contains methods and other services that help with
 // interacting with the keycard-api API.
 //
@@ -106,7 +109,7 @@ func (r *ZoneGroupRoleService) Remove(ctx context.Context, roleID string, params
 
 type ZoneGroupRoleListResponse struct {
 	Items []RoleAssignment `json:"items" api:"required"`
-	// Cursor-based pagination metadata
+	// Cursor-based pagination metadata returned alongside a list of results
 	Pagination ZoneGroupRoleListResponsePagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -123,14 +126,14 @@ func (r *ZoneGroupRoleListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// Cursor-based pagination metadata
+// Cursor-based pagination metadata returned alongside a list of results
 type ZoneGroupRoleListResponsePagination struct {
 	// An opaque cursor used for paginating through a list of results
 	AfterCursor string `json:"after_cursor" api:"required"`
 	// An opaque cursor used for paginating through a list of results
 	BeforeCursor string `json:"before_cursor" api:"required"`
-	// Total number of items matching the query. Only included when
-	// expand[]=total_count is requested.
+	// Total number of items across all pages. Only present when the request includes
+	// ?expand[]=total_count.
 	TotalCount int64 `json:"total_count"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -158,14 +161,15 @@ type ZoneGroupRoleListParams struct {
 	// an org role); `true` keeps only scoped ones. Omit to list both.
 	FilterScoped param.Opt[bool] `query:"filter[scoped],omitzero" json:"-"`
 	// Maximum number of items to return
-	Limit  param.Opt[int64]                   `query:"limit,omitzero" json:"-"`
-	Expand ZoneGroupRoleListParamsExpandUnion `query:"expand[],omitzero" json:"-"`
+	Limit param.Opt[int64] `query:"limit,omitzero" json:"-"`
+	// Any of "total_count".
+	Expand []string `query:"expand,omitzero" json:"-"`
 	// Restrict results to the role assignment with this ID. Repeatable, max 100.
 	// Mutually exclusive with after/before.
-	FilterID ZoneGroupRoleListParamsFilterIDUnion `query:"filter[id],omitzero" json:"-"`
+	FilterID []string `query:"filter[id],omitzero" json:"-"`
 	// Restrict results to assignments scoped to this target ID (e.g. a zone ID).
 	// Repeatable, max 100; values are OR'd. Unscoped assignments never match.
-	FilterScopeID ZoneGroupRoleListParamsFilterScopeIDUnion `query:"filter[scope_id],omitzero" json:"-"`
+	FilterScopeID []string `query:"filter[scope_id],omitzero" json:"-"`
 	paramObj
 }
 
@@ -176,41 +180,6 @@ func (r ZoneGroupRoleListParams) URLQuery() (v url.Values, err error) {
 		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupRoleListParamsExpandUnion struct {
-	// Check if union is this variant with
-	// !param.IsOmitted(union.OfZoneGroupRoleListsExpandString)
-	OfZoneGroupRoleListsExpandString         param.Opt[string] `query:",omitzero,inline"`
-	OfZoneGroupRoleListsExpandArrayItemArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-type ZoneGroupRoleListParamsExpandString string
-
-const (
-	ZoneGroupRoleListParamsExpandStringTotalCount ZoneGroupRoleListParamsExpandString = "total_count"
-)
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupRoleListParamsFilterIDUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type ZoneGroupRoleListParamsFilterScopeIDUnion struct {
-	OfString      param.Opt[string] `query:",omitzero,inline"`
-	OfStringArray []string          `query:",omitzero,inline"`
-	paramUnion
 }
 
 type ZoneGroupRoleAddParams struct {

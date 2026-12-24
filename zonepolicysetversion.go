@@ -88,7 +88,9 @@ func (r *ZonePolicySetVersionService) Get(ctx context.Context, versionID string,
 	return res, err
 }
 
-// Set active=true to bind this version as the active zone policy set.
+// Set `active: true` to bind this version as the active zone policy set. This
+// requires `policy_set_bindings:activate` permission in addition to the route's
+// `policy_set_versions:update` permission.
 func (r *ZonePolicySetVersionService) Update(ctx context.Context, versionID string, params ZonePolicySetVersionUpdateParams, opts ...option.RequestOption) (res *PolicySetVersion, err error) {
 	if !param.IsOmitted(params.XAPIVersion) {
 		opts = append(opts, option.WithHeader("X-API-Version", fmt.Sprintf("%v", params.XAPIVersion.Value)))
