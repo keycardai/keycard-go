@@ -69,12 +69,14 @@ func TestZoneUserRoleAssignWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"userId",
 		keycard.ZoneUserRoleAssignParams{
-			ZoneID:         "zoneId",
-			OwnerType:      keycard.ZoneUserRoleAssignParamsOwnerTypePlatform,
-			RoleID:         keycard.String("role_id"),
-			RoleIdentifier: keycard.String("role_identifier"),
-			ScopeID:        keycard.String("x"),
-			ScopeType:      keycard.String("x"),
+			ZoneID: "zoneId",
+			RoleAssignmentCreate: keycard.RoleAssignmentCreateParam{
+				OwnerType:      keycard.RoleAssignmentCreateOwnerTypePlatform,
+				RoleID:         keycard.String("role_id"),
+				RoleIdentifier: keycard.String("role_identifier"),
+				ScopeID:        keycard.String("x"),
+				ScopeType:      keycard.String("x"),
+			},
 		},
 	)
 	if err != nil {

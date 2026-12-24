@@ -37,8 +37,10 @@ type ZoneService struct {
 	UserAgents             ZoneUserAgentService
 	Users                  ZoneUserService
 	Roles                  ZoneRoleService
-	Groups                 ZoneGroupService
-	Secrets                ZoneSecretService
+	// Manage groups, memberships, and group role assignments in zones and
+	// organizations.
+	Groups  ZoneGroupService
+	Secrets ZoneSecretService
 	// Zone-scoped Cedar schema management.
 	//
 	// The Cedar schema defines the entity model used for authorization decisions. Key
